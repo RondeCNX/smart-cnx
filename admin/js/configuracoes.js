@@ -29,7 +29,7 @@
 
     if (!document.getElementById('aud-smart-tooltip')) {
         document.body.insertAdjacentHTML('beforeend', `
-            <div id="aud-smart-tooltip" style="display: none; position: fixed; z-index: 12000; max-width: 460px; background: #0f172a; color: #f8fafc; padding: 0.75rem 1rem; border-radius: 8px; box-shadow: 0 15px 30px -5px rgba(0,0,0,0.35); font-size: 0.74rem; line-height: 1.45; pointer-events: none; border: 1px solid #334155;"></div>
+            <div id="aud-smart-tooltip" style="display: none; position: fixed; z-index: 12000; max-width: 480px; background: #0f172a; color: #f8fafc; padding: 0.75rem 1rem; border-radius: 8px; box-shadow: 0 15px 30px -5px rgba(0,0,0,0.35); font-size: 0.74rem; line-height: 1.45; pointer-events: none; border: 1px solid #334155;"></div>
         `);
     }
 
@@ -79,7 +79,22 @@
     let logsAuditoriaBrutos = [];
     let logsAuditoriaFiltrados = [];
     let audFiltrosAtivos = [];
-    let audCache = { almoxarifados: {}, usuarios: {}, produtos: {}, cargos: {} };
+    let audCache = {
+        almoxarifados: {},
+        usuarios: {},
+        produtos: {},
+        cargos: {},
+        requisicoes: {},
+        emprestimos: {},
+        ajustes: {}
+    };
+
+    const fmtCodLocal = (cod) => {
+        if (typeof window.fmtCod === 'function') return window.fmtCod(cod);
+        if (cod === null || cod === undefined || cod === '') return '-';
+        const str = String(cod).trim();
+        return /^\d+$/.test(str) ? str.padStart(6, '0') : str;
+    };
 
     // Estado Backup / Importação
     let tabelaParaImportar = null;
@@ -635,12 +650,15 @@
         tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:2rem;"><i data-lucide="loader-2" class="lucide-spin"></i></td></tr>`;
         lucide.createIcons();
 
-        const [resLogs, resAlmox, resUsers, resProds, resCargos] = await Promise.all([
+        const [resLogs, resAlmox, resUsers, resProds, resCargos, resReqs, resEmps, resAjustes] = await Promise.all([
             window.db.from('logs_auditoria').select('*, usuarios(nome_completo)').order('criado_em', { ascending: false }).limit(500),
             window.db.from('almoxarifados').select('id, codigo, descricao'),
             window.db.from('usuarios').select('id, nome_completo'),
             window.db.from('produtos').select('id, codigo, descricao'),
-            window.db.from('cargos').select('id, nome')
+            window.db.from('cargos').select('id, nome'),
+            window.db.from('requisicoes').select('id, codigo, almoxarifado_requisitante_snapshot'),
+            window.db.from('emprestimos').select('id, codigo, responsavel'),
+            window.db.from('ajustes_estoque').select('id, id_entrada_erp, id_inventario_erp, almoxarifado_snapshot')
         ]);
 
         if (resLogs.error) {
@@ -648,11 +666,34 @@
             return;
         }
 
-        audCache = { almoxarifados: {}, usuarios: {}, produtos: {}, cargos: {} };
-        (resAlmox.data || []).forEach(a => audCache.almoxarifados[String(a.id).toLowerCase()] = `${a.codigo} - ${a.descricao}`);
+        audCache = {
+            almoxarifados: {},
+            usuarios: {},
+            produtos: {},
+            cargos: {},
+            requisicoes: {},
+            emprestimos: {},
+            ajustes: {}
+        };
+
+        (resAlmox.data || []).forEach(a => audCache.almoxarifados[String(a.id).toLowerCase()] = `${fmtCodLocal(a.codigo)} - ${a.descricao}`);
         (resUsers.data || []).forEach(u => audCache.usuarios[String(u.id).toLowerCase()] = u.nome_completo);
-        (resProds.data || []).forEach(p => audCache.produtos[String(p.id).toLowerCase()] = `${p.codigo} - ${p.descricao}`);
+        (resProds.data || []).forEach(p => audCache.produtos[String(p.id).toLowerCase()] = `${fmtCodLocal(p.codigo)} - ${p.descricao}`);
         (resCargos.data || []).forEach(c => audCache.cargos[String(c.id).toLowerCase()] = c.nome);
+        (resReqs.data || []).forEach(r => {
+            const cod = String(r.codigo || '').padStart(6, '0');
+            audCache.requisicoes[String(r.id).toLowerCase()] = `Req #${cod}`;
+        });
+        (resEmps.data || []).forEach(e => {
+            const cod = String(e.codigo || '').padStart(6, '0');
+            audCache.emprestimos[String(e.id).toLowerCase()] = e.responsavel ? `Emp #${cod} (${e.responsavel})` : `Emp #${cod}`;
+        });
+        (resAjustes.data || []).forEach(aj => {
+            const partes = [];
+            if (aj.id_entrada_erp) partes.push(`Ent. ${aj.id_entrada_erp}`);
+            if (aj.id_inventario_erp) partes.push(`Inv. ${aj.id_inventario_erp}`);
+            audCache.ajustes[String(aj.id).toLowerCase()] = partes.length > 0 ? partes.join(' / ') : 'Lote de Ajuste';
+        });
 
         logsAuditoriaBrutos = resLogs.data || [];
         aplicarFiltrosAuditoria();
@@ -735,15 +776,71 @@
 
     function extrairDadosResumoAuditoria(log) {
         const dados = log.dados_novos || log.dados_anteriores || {};
-        const identificador =
-            dados.nome_completo ||
-            (dados.codigo && dados.descricao ? `${dados.codigo} - ${dados.descricao}` : null) ||
-            dados.descricao ||
-            dados.nome ||
-            dados.responsavel ||
-            dados.mac ||
-            (dados.codigo ? `Código ${String(dados.codigo).padStart(6, '0')}` : null) ||
-            'Registro';
+        const tabela = String(log.tabela || '').toLowerCase();
+
+        const getAlmoxNome = (id, snap) => snap || (id ? audCache.almoxarifados[String(id).toLowerCase()] : null) || null;
+        const getProdNome = (id, snap) => snap || (id ? audCache.produtos[String(id).toLowerCase()] : null) || null;
+        const getReqNome = (id) => (id ? audCache.requisicoes[String(id).toLowerCase()] : null) || 'Requisição';
+        const getEmpNome = (id) => (id ? audCache.emprestimos[String(id).toLowerCase()] : null) || 'Empréstimo';
+        const getAjusteNome = (id) => (id ? audCache.ajustes[String(id).toLowerCase()] : null) || 'Lote de Ajuste';
+
+        // Monta um identificador humano e específico para cada tabela
+        let identificador = null;
+
+        if (tabela === 'requisicoes') {
+            const cod = dados.codigo ? `Req #${String(dados.codigo).padStart(6, '0')}` : 'Requisição';
+            const dest = getAlmoxNome(dados.almoxarifado_requisitante_id, dados.almoxarifado_requisitante_snapshot);
+            identificador = dest ? `${cod} — ${dest}` : cod;
+        } else if (tabela === 'requisicao_itens') {
+            const reqLbl = getReqNome(dados.requisicao_id);
+            const prodLbl = getProdNome(dados.produto_id, dados.produto_snapshot) || 'Item';
+            const qtd = dados.qtd_solicitada !== undefined && dados.qtd_solicitada !== null ? ` (Solic: ${dados.qtd_solicitada})` : '';
+            identificador = `${reqLbl} • ${prodLbl}${qtd}`;
+        } else if (tabela === 'requisicao_divergencias') {
+            const reqLbl = getReqNome(dados.requisicao_id);
+            const prodLbl = getProdNome(dados.produto_id, dados.produto_snapshot) || 'Item';
+            const qtdInfo = (dados.qtd_enviada !== undefined && dados.qtd_recebida !== undefined)
+                ? ` (Env: ${dados.qtd_enviada} / Rec: ${dados.qtd_recebida})`
+                : '';
+            identificador = `${reqLbl} • Divergência: ${prodLbl}${qtdInfo}`;
+        } else if (tabela === 'emprestimos') {
+            const cod = dados.codigo ? `Emp #${String(dados.codigo).padStart(6, '0')}` : 'Empréstimo';
+            identificador = dados.responsavel ? `${cod} — ${dados.responsavel}` : cod;
+        } else if (tabela === 'emprestimo_itens') {
+            const empLbl = getEmpNome(dados.emprestimo_id);
+            const prodLbl = getProdNome(dados.produto_id, dados.produto_snapshot) || 'Equipamento';
+            const qtd = dados.qtd_emprestada !== undefined && dados.qtd_emprestada !== null ? ` (Qtd: ${dados.qtd_emprestada})` : '';
+            identificador = `${empLbl} • ${prodLbl}${qtd}`;
+        } else if (tabela === 'ajustes_estoque') {
+            const partesErp = [];
+            if (dados.id_entrada_erp) partesErp.push(`Ent. ${dados.id_entrada_erp}`);
+            if (dados.id_inventario_erp) partesErp.push(`Inv. ${dados.id_inventario_erp}`);
+            const erpStr = partesErp.length > 0 ? partesErp.join(' / ') : 'Lote de Ajuste';
+            const almox = getAlmoxNome(dados.almoxarifado_id, dados.almoxarifado_snapshot);
+            identificador = almox ? `${erpStr} — ${almox}` : erpStr;
+        } else if (tabela === 'coletas_mac') {
+            const mac = dados.mac || 'MAC';
+            const prodLbl = getProdNome(dados.produto_consumo_id, dados.produto_snapshot);
+            identificador = prodLbl ? `${mac} • ${prodLbl}` : mac;
+        } else if (tabela === 'produtos' || tabela === 'almoxarifados') {
+            identificador = (dados.codigo && dados.descricao)
+                ? `${fmtCodLocal(dados.codigo)} - ${dados.descricao}`
+                : (dados.descricao || dados.codigo || 'Cadastro');
+        } else if (tabela === 'configuracoes_sistema') {
+            identificador = dados.chave ? `Configuração: ${String(dados.chave).toUpperCase()}` : 'Configuração do Sistema';
+        }
+
+        if (!identificador) {
+            identificador =
+                dados.nome_completo ||
+                (dados.codigo && dados.descricao ? `${fmtCodLocal(dados.codigo)} - ${dados.descricao}` : null) ||
+                dados.descricao ||
+                dados.nome ||
+                dados.responsavel ||
+                dados.mac ||
+                (dados.codigo ? `Código ${String(dados.codigo).padStart(6, '0')}` : null) ||
+                'Registro';
+        }
 
         const acao = String(log.acao || '').toUpperCase();
         if (acao !== 'UPDATE' || !log.dados_anteriores || !log.dados_novos) {
@@ -754,15 +851,26 @@
             nome: 'Nome', nome_completo: 'Nome Completo', email: 'E-mail', tipo: 'Tipo',
             status: 'Status', ativo: 'Ativo', codigo: 'Código', descricao: 'Descrição',
             cidade: 'Cidade', responsavel: 'Responsável', observacoes: 'Observações',
-            id_cargo: 'Cargo', acesso_todos_almoxarifados: 'Acesso a Todos Almox.',
-            almoxarifado_id: 'Almoxarifado', almoxarifado_abastecedor_id: 'Almox. Abastecedor',
-            almoxarifado_requisitante_id: 'Almox. Solicitante', usuario_atendente_id: 'Atendente',
-            usuario_solicitante_id: 'Solicitante', produto_id: 'Produto',
+            observacoes_solicitacao: 'Obs. Solicitação', dados_envio: 'Dados de Envio',
+            id_cargo: 'Cargo', cargo_id: 'Cargo', acesso_todos_almoxarifados: 'Acesso a Todos Almox.',
+            almoxarifado_id: 'Almox. Origem', almoxarifado_destino_id: 'Almox. Destino',
+            almoxarifado_abastecedor_id: 'Almox. Abastecedor',
+            almoxarifado_requisitante_id: 'Almox. Solicitante',
+            usuario_atendente_id: 'Atendente', usuario_solicitante_id: 'Solicitante',
+            usuario_estoquista_id: 'Estoquista', usuario_supervisor_id: 'Supervisor',
+            usuario_registro_id: 'Registrado Por',
+            produto_id: 'Produto', produto_consumo_id: 'Produto',
+            ajuste_estoque_id: 'Lote de Ajuste', ajuste_entrada: 'Conf. Entrada', ajuste_saida: 'Conf. Saída',
+            id_entrada_erp: 'ID Entrada IXC', id_inventario_erp: 'ID Inventário IXC',
+            requisicao_id: 'Requisição', emprestimo_id: 'Empréstimo',
             qtd_solicitada: 'Qtd. Solicitada', qtd_aprovada: 'Qtd. Aprovada',
-            qtd_enviada: 'Qtd. Enviada', qtd_recebida: 'Qtd. Recebida',
+            qtd_enviada: 'Qtd. Enviada', qtd_recebida: 'Qtd. Conferida', qtd_emprestada: 'Qtd. Emprestada',
             previsao_devolucao: 'Prev. Devolução', data_devolucao: 'Data Devolução',
+            data_emprestimo: 'Data Saída', data_coleta: 'Data Coleta', data_ajuste: 'Data Ajuste',
             numero_pedido: 'Pedido ERP', produto_patrimonio_erp: 'Patrimônio ERP',
+            numero_os: 'Nº O.S.', tipo_os: 'Tipo O.S.',
             mac: 'MAC', numero_serie: 'Nº de Série',
+            arquivo_assinatura: 'Ficha Assinada',
             tempo_sessao_minutos: 'Tempo de Sessão (min)'
         };
 
@@ -790,10 +898,14 @@
             const str = String(val);
             const c = chave.toLowerCase();
 
+            if (c === 'arquivo_assinatura' && str.includes('http')) return 'Anexada';
+            if (c === 'ajuste_estoque_id') return getAjusteNome(str);
+            if (c === 'requisicao_id') return getReqNome(str);
+            if (c === 'emprestimo_id') return getEmpNome(str);
             if (c.includes('almoxarifado')) return audCache.almoxarifados[str.toLowerCase()] || str;
             if (c.includes('usuario')) return audCache.usuarios[str.toLowerCase()] || str;
-            if (c === 'produto_id') return audCache.produtos[str.toLowerCase()] || str;
-            if (c === 'id_cargo') return audCache.cargos[str.toLowerCase()] || str;
+            if (c === 'produto_id' || c === 'produto_consumo_id') return audCache.produtos[str.toLowerCase()] || str;
+            if (c === 'id_cargo' || c === 'cargo_id') return audCache.cargos[str.toLowerCase()] || str;
             if ((c.includes('data') || c.includes('previsao')) && str.includes('-')) {
                 const p = str.split('T')[0].split('-');
                 if (p.length === 3) return `${p[2]}/${p[1]}/${p[0]}`;
@@ -801,7 +913,12 @@
             return str;
         };
 
-        const ignorar = ['id', 'created_at', 'atualizado_em', 'modificado_em', 'avatar_url', 'senha'];
+        const ignorar = [
+            'id', 'created_at', 'atualizado_em', 'modificado_em', 'avatar_url', 'senha',
+            'produto_snapshot', 'almoxarifado_snapshot', 'almoxarifado_origem_snapshot',
+            'almoxarifado_destino_snapshot', 'almoxarifado_requisitante_snapshot',
+            'almoxarifado_abastecedor_snapshot'
+        ];
         const mudancas = [];
 
         const extrairMudancasPermissoes = (antP, novP) => {
@@ -828,7 +945,7 @@
         };
 
         Object.keys(log.dados_novos).forEach(k => {
-            if (ignorar.includes(k)) return;
+            if (ignorar.includes(k.toLowerCase())) return;
             const vAnt = log.dados_anteriores[k];
             const vNov = log.dados_novos[k];
             if (JSON.stringify(vAnt) === JSON.stringify(vNov)) return;
@@ -921,7 +1038,11 @@
                 if (f.campo === 'usuario_id') return String(item.usuario_id) === String(f.valor);
                 if (f.campo === 'acao') return String(item.acao || '').toUpperCase() === String(f.valor).toUpperCase();
                 if (f.campo === 'tabela') return String(item.tabela || '').toLowerCase() === String(f.valor).toLowerCase();
-                if (f.campo === 'registro_id') return String(item.registro_id || '').toLowerCase().includes(String(f.valor).toLowerCase());
+                if (f.campo === 'registro_id') {
+                    const termo = String(f.valor).toLowerCase();
+                    const resumoTxt = resumirAcaoAuditoriaTexto(item, false).toLowerCase();
+                    return String(item.registro_id || '').toLowerCase().includes(termo) || resumoTxt.includes(termo);
+                }
                 return true;
             });
         });
@@ -930,12 +1051,9 @@
         moduloContent.querySelector('#lbl-aud-exibidos').innerText = lista.length;
 
         const tbody = moduloContent.querySelector('#tbody-auditoria');
-        if (lista.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#64748b; padding:2rem;">Nenhum registro encontrado.</td></tr>`;
-            return;
-        }
+        const tooltip = document.getElementById('aud-smart-tooltip');
 
-        tbody.innerHTML = lista.map((l, idx) => `
+        window.renderizarTabelaScroll(tbody, lista, (l, idx) => `
             <tr style="border-bottom: 1px solid #f1f5f9;">
                 <td style="padding: 0.55rem 0.75rem; font-size: 0.73rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${new Date(l.criado_em).toLocaleString('pt-BR')}</td>
                 <td style="padding: 0.55rem 0.75rem; font-weight: 700; font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${l.usuarios?.nome_completo || 'Sistema'}">${l.usuarios?.nome_completo || 'Sistema'}</td>
@@ -946,40 +1064,43 @@
                     ${l.tabela && l.registro_id ? `<button onclick="window.abrirHistorico('${l.tabela}', '${l.registro_id}')" title="Ver detalhes completos da alteração" style="background:none; border:none; color:var(--cnx-blue); cursor:pointer;"><i data-lucide="eye" style="width:16px;"></i></button>` : '-'}
                 </td>
             </tr>
-        `).join('');
-        lucide.createIcons();
+        `, {
+            colspan: 6,
+            emptyMessage: 'Nenhum registro encontrado.',
+            onBatchRendered: (tbodyEl) => {
+                tbodyEl.querySelectorAll('.aud-celula-resumo:not([data-tooltip-bound])').forEach(td => {
+                    td.dataset.tooltipBound = '1';
+                    td.addEventListener('mouseenter', () => {
+                        const log = logsAuditoriaFiltrados[Number(td.dataset.idx)];
+                        if (!log || !tooltip) return;
 
-        const tooltip = document.getElementById('aud-smart-tooltip');
-        tbody.querySelectorAll('.aud-celula-resumo').forEach(td => {
-            td.addEventListener('mouseenter', () => {
-                const log = logsAuditoriaFiltrados[Number(td.dataset.idx)];
-                if (!log || !tooltip) return;
+                        tooltip.innerHTML = formatarTooltipAuditoria(log);
+                        tooltip.style.display = 'block';
+                        tooltip.style.visibility = 'hidden';
 
-                tooltip.innerHTML = formatarTooltipAuditoria(log);
-                tooltip.style.display = 'block';
-                tooltip.style.visibility = 'hidden';
+                        const rect = td.getBoundingClientRect();
+                        const tipRect = tooltip.getBoundingClientRect();
+                        const margem = 10;
 
-                const rect = td.getBoundingClientRect();
-                const tipRect = tooltip.getBoundingClientRect();
-                const margem = 10;
+                        const cabeAbaixo = (rect.bottom + tipRect.height + margem) <= window.innerHeight;
+                        const top = cabeAbaixo ? (rect.bottom + 6) : Math.max(margem, rect.top - tipRect.height - 6);
 
-                const cabeAbaixo = (rect.bottom + tipRect.height + margem) <= window.innerHeight;
-                const top = cabeAbaixo ? (rect.bottom + 6) : Math.max(margem, rect.top - tipRect.height - 6);
+                        let left = rect.left;
+                        if (left + tipRect.width > window.innerWidth - margem) {
+                            left = window.innerWidth - tipRect.width - margem;
+                        }
+                        if (left < margem) left = margem;
 
-                let left = rect.left;
-                if (left + tipRect.width > window.innerWidth - margem) {
-                    left = window.innerWidth - tipRect.width - margem;
-                }
-                if (left < margem) left = margem;
+                        tooltip.style.top = `${top}px`;
+                        tooltip.style.left = `${left}px`;
+                        tooltip.style.visibility = 'visible';
+                    });
 
-                tooltip.style.top = `${top}px`;
-                tooltip.style.left = `${left}px`;
-                tooltip.style.visibility = 'visible';
-            });
-
-            td.addEventListener('mouseleave', () => {
-                if (tooltip) tooltip.style.display = 'none';
-            });
+                    td.addEventListener('mouseleave', () => {
+                        if (tooltip) tooltip.style.display = 'none';
+                    });
+                });
+            }
         });
     }
 

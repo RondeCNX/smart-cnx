@@ -393,12 +393,7 @@
     }
 
     function renderizarGrid(lista) {
-        if (lista.length === 0) {
-            tbodyEmps.innerHTML = `<tr><td colspan="6" style="text-align:center; padding: 2rem; color:#64748b;">Nenhum empréstimo encontrado.</td></tr>`;
-            return;
-        }
-
-        tbodyEmps.innerHTML = lista.map(r => {
+        window.renderizarTabelaScroll(tbodyEmps, lista, (r) => {
             const dataFmt = new Date(r.data_emprestimo + 'T12:00:00').toLocaleDateString('pt-BR');
             const prevFmt = r.previsao_devolucao ? new Date(r.previsao_devolucao + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
             
@@ -437,8 +432,10 @@
                     <td style="padding: 0.6rem 1.25rem; text-align: center; display: flex; justify-content: center; gap: 8px;">${btnHtml}</td>
                 </tr>
             `;
-        }).join('');
-        lucide.createIcons();
+        }, {
+            colspan: 6,
+            emptyMessage: 'Nenhum empréstimo encontrado.'
+        });
     }
 
     // ================= ABAS =================

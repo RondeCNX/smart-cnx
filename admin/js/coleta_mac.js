@@ -55,6 +55,9 @@
     const inMac = moduloContent.querySelector('#coleta-mac');
     const inSerie = moduloContent.querySelector('#coleta-serie');
     const inObs = moduloContent.querySelector('#coleta-obs');
+    const feedbackMac = moduloContent.querySelector('#feedback-mac');
+    const feedbackSerie = moduloContent.querySelector('#feedback-serie');
+    const toastContainer = moduloContent.querySelector('#coleta-toast-container');
 
     // Componentes Modal Consulta (Lupa)
     const modalConsulta = moduloContent.querySelector('#modal-consulta-coleta');
@@ -83,6 +86,163 @@
     let modoLote = false;
     let itensLote = [];
     let validandoMac = false;
+
+    // ================= SOM, FEEDBACK VISUAL E TOASTS DE LEMBRETE =================
+    let audioCtx = null;
+
+    function tocarSomFeedback(tipo = 'ok') {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!audioCtx) audioCtx = new Ctx();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const agora = audioCtx.currentTime;
+
+            const emitirTom = (freq, inicio, duracao, ganhoMax = 0.14, onda = 'sine') => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = onda;
+                osc.frequency.setValueAtTime(freq, inicio);
+                gain.gain.setValueAtTime(0.001, inicio);
+                gain.gain.exponentialRampToValueAtTime(ganhoMax, inicio + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.001, inicio + duracao);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(inicio);
+                osc.stop(inicio + duracao + 0.01);
+            };
+
+            if (tipo === 'lote') {
+                emitirTom(880, agora, 0.08, 0.14, 'triangle');
+                emitirTom(1318, agora + 0.085, 0.11, 0.15, 'triangle');
+            } else if (tipo === 'alerta') {
+                emitirTom(440, agora, 0.1, 0.14, 'sawtooth');
+                emitirTom(330, agora + 0.11, 0.14, 0.13, 'sawtooth');
+            } else {
+                emitirTom(1046, agora, 0.09, 0.14, 'triangle');
+            }
+        } catch (e) { /* silencioso se áudio não permitido */ }
+    }
+
+    function mostrarFeedbackCampo(inputEl, badgeEl, tipo = 'ok', texto = '✓ OK') {
+        if (inputEl) {
+            inputEl.classList.remove('scan-flash-ok', 'scan-flash-warn');
+            void inputEl.offsetWidth; // força reflow para reiniciar animação
+            inputEl.classList.add(tipo === 'warn' ? 'scan-flash-warn' : 'scan-flash-ok');
+        }
+        if (badgeEl) {
+            badgeEl.textContent = texto;
+            badgeEl.style.color = tipo === 'warn' ? '#d97706' : '#16a34a';
+            badgeEl.style.opacity = '1';
+            clearTimeout(badgeEl._hideTimer);
+            badgeEl._hideTimer = setTimeout(() => {
+                badgeEl.style.opacity = '0';
+            }, 1800);
+        }
+    }
+
+    function mostrarToastColeta(titulo, mensagemHtml, tipo = 'warning', duracao = 5500) {
+        if (!toastContainer) return;
+
+        const cores = tipo === 'success'
+            ? { bg: '#f0fdf4', border: '#86efac', title: '#166534', text: '#15803d', icon: 'check-circle-2' }
+            : { bg: '#fffbeb', border: '#fcd34d', title: '#92400e', text: '#78350f', icon: 'alert-triangle' };
+
+        const toast = document.createElement('div');
+        toast.style.cssText = `
+            pointer-events: auto;
+            background: ${cores.bg};
+            border: 1px solid ${cores.border};
+            border-left: 4px solid ${cores.title};
+            border-radius: 6px;
+            padding: 10px 12px;
+            box-shadow: 0 10px 20px -5px rgba(0,0,0,0.18);
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            font-size: 0.76rem;
+            line-height: 1.35;
+            transition: opacity 0.25s, transform 0.25s;
+        `;
+
+        toast.innerHTML = `
+            <i data-lucide="${cores.icon}" style="width: 17px; height: 17px; color: ${cores.title}; flex-shrink: 0; margin-top: 1px;"></i>
+            <div style="flex: 1; color: ${cores.text};">
+                <div style="font-weight: 800; color: ${cores.title}; margin-bottom: 2px;">${titulo}</div>
+                <div>${mensagemHtml}</div>
+            </div>
+            <button type="button" style="background:none; border:none; color:${cores.title}; cursor:pointer; padding:0; opacity:0.7; display:flex;"><i data-lucide="x" style="width:14px; height:14px;"></i></button>
+        `;
+
+        const fechar = () => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateX(12px)';
+            setTimeout(() => toast.remove(), 250);
+        };
+
+        toast.querySelector('button').addEventListener('click', fechar);
+        toastContainer.appendChild(toast);
+        lucide.createIcons();
+
+        setTimeout(fechar, duracao);
+    }
+
+    function validarPadraoEquipamento(prodDescRaw, macRaw, serieRaw) {
+        const avisos = [];
+        const desc = String(prodDescRaw || '').toUpperCase();
+        const mac = String(macRaw || '').trim().toUpperCase();
+        const serie = String(serieRaw || '').trim().toUpperCase();
+
+        const isOnu = desc.includes('ONU') || desc.includes('GPON');
+        const isMesh = desc.includes('ROTEADOR') || desc.includes('MESH');
+        const isAntena = desc.includes('ANTENA') || desc.includes('UBIQUITI') || desc.includes('BEAM');
+
+        if (mac) {
+            const macLimpo = mac.replace(/[:\-\s]/g, '');
+            if (macLimpo.length !== 12) {
+                avisos.push(`<strong>MAC:</strong> possui ${macLimpo.length} caracteres (o padrão tem 12).`);
+            } else if (isOnu) {
+                const temPrefixoOnu = macLimpo.startsWith('ZTEG') || macLimpo.startsWith('ZICG');
+                if (!temPrefixoOnu) {
+                    avisos.push(`<strong>MAC (ONU):</strong> não inicia com ZTEG/ZICG — verifique se não bipou o Nº de Série no campo MAC.`);
+                } else if (/[^0-9A-F]/.test(macLimpo.slice(4))) {
+                    avisos.push(`<strong>MAC (ONU):</strong> contém caracteres inválidos após o prefixo (esperado 0-9, A-F).`);
+                }
+            } else if (isMesh) {
+                if (macLimpo.startsWith('ZTE')) {
+                    avisos.push(`<strong>MAC (Roteador):</strong> inicia com ZTE — em roteadores Mesh esse código costuma ser o Nº de Série.`);
+                } else if (/[^0-9A-F]/.test(macLimpo)) {
+                    avisos.push(`<strong>MAC (Roteador):</strong> contém caracteres fora do padrão hexadecimal (0-9, A-F).`);
+                }
+            } else if (isAntena) {
+                if (/[^0-9A-F]/.test(macLimpo)) {
+                    avisos.push(`<strong>MAC (Antena):</strong> contém caracteres fora do padrão hexadecimal (0-9, A-F).`);
+                }
+            }
+        }
+
+        if (serie) {
+            const serieLimpo = serie.replace(/[:\-\s]/g, '');
+            if (isOnu) {
+                if (serieLimpo.startsWith('ZTEG') || serieLimpo.startsWith('ZICG')) {
+                    avisos.push(`<strong>Nº de Série (ONU):</strong> inicia com ZTEG/ZICG — verifique se não bipou o MAC no campo Série.`);
+                } else if (serieLimpo.length !== 12) {
+                    avisos.push(`<strong>Nº de Série (ONU):</strong> possui ${serieLimpo.length} caracteres (o padrão tem 12).`);
+                } else if (/[^0-9A-F]/.test(serieLimpo)) {
+                    avisos.push(`<strong>Nº de Série (ONU):</strong> contém caracteres fora do padrão hexadecimal (0-9, A-F).`);
+                }
+            } else if (isMesh) {
+                if (serieLimpo.length !== 15) {
+                    avisos.push(`<strong>Nº de Série (Roteador):</strong> possui ${serieLimpo.length} caracteres (o padrão tem 15).`);
+                } else if (!serieLimpo.startsWith('ZTE')) {
+                    avisos.push(`<strong>Nº de Série (Roteador):</strong> normalmente inicia com ZTE.`);
+                }
+            }
+        }
+
+        return avisos;
+    }
 
     btnRefresh.addEventListener('click', async () => {
         const icon = btnRefresh.querySelector('.refresh-icon');
@@ -352,12 +512,7 @@
     }
 
     function renderizarGrid(lista) {
-        if (lista.length === 0) { 
-            tbodyColetas.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 2rem; color:#64748b;">Nenhuma coleta encontrada.</td></tr>`; 
-            return; 
-        }
-
-        tbodyColetas.innerHTML = lista.map(r => {
+        window.renderizarTabelaScroll(tbodyColetas, lista, (r) => {
             const dataFmt = new Date(r.data_coleta + 'T12:00:00').toLocaleDateString('pt-BR');
             
             let btnHtml = `<button class="btn-acao btn-ver" data-id="${r.id}" title="Visualizar" style="background:none; border:none; color:var(--cnx-blue); cursor:pointer;"><i data-lucide="eye" style="width:16px;"></i></button>`;
@@ -385,8 +540,10 @@
                     <td style="padding: 0.6rem 0.5rem; text-align: center; display: flex; justify-content: center; gap: 6px;">${btnHtml}</td>
                 </tr>
             `;
-        }).join('');
-        lucide.createIcons();
+        }, {
+            colspan: 9,
+            emptyMessage: 'Nenhuma coleta encontrada.'
+        });
     }
 
     // ================= VALIDAÇÃO PRINCIPAL DE MAC DUPLICADO =================
@@ -396,6 +553,7 @@
 
         // 1. Verifica no lote atual em memória
         if (modoLote && itensLote.some(i => i.mac === mac)) {
+            tocarSomFeedback('alerta');
             window.appAlert('MAC Duplicado', `O MAC <strong>${mac}</strong> já foi adicionado neste lote.`, 'warning');
             return true;
         }
@@ -414,6 +572,7 @@
 
         const { data, error } = await query;
         if (!error && data && data.length > 0) {
+            tocarSomFeedback('alerta');
             window.appAlert('MAC Duplicado', `O MAC <strong>${mac}</strong> já está cadastrado no sistema (Status: ${data[0].status || '-'}).`, 'warning');
             return true;
         }
@@ -495,6 +654,17 @@
             return;
         }
 
+        // Lembrete não-bloqueante de padrão + som e feedback visual
+        const avisos = validarPadraoEquipamento(prodDesc, mac, serie);
+        if (avisos.length > 0) {
+            tocarSomFeedback('alerta');
+            mostrarFeedbackCampo(inSerie, feedbackSerie, 'warn', '⚠ Adicionado (conferir)');
+            mostrarToastColeta(`Lembrete — Item #${itensLote.length + 1} (${mac})`, avisos.join('<br>'), 'warning', 6000);
+        } else {
+            tocarSomFeedback('lote');
+            mostrarFeedbackCampo(inSerie, feedbackSerie, 'ok', '✓ Adicionado ao lote');
+        }
+
         itensLote.unshift({
             idLocal: Date.now() + Math.floor(Math.random() * 1000),
             produto_consumo_id: prodId,
@@ -555,6 +725,15 @@
                 inMac.value = '';
                 inMac.focus();
             } else {
+                const avisosMac = validarPadraoEquipamento(inProdutoDesc.value, mac, '');
+                if (avisosMac.length > 0) {
+                    tocarSomFeedback('alerta');
+                    mostrarFeedbackCampo(inMac, feedbackMac, 'warn', '⚠ Conferir');
+                    mostrarToastColeta('Lembrete de Padrão (MAC)', avisosMac.join('<br>'), 'warning');
+                } else {
+                    tocarSomFeedback('ok');
+                    mostrarFeedbackCampo(inMac, feedbackMac, 'ok', '✓ OK');
+                }
                 inSerie.focus();
             }
         }
@@ -583,6 +762,18 @@
             if (modoForm === 'novo' && modoLote) {
                 await adicionarItemAoLote();
             } else {
+                const serie = inSerie.value.trim().toUpperCase();
+                if (serie) {
+                    const avisosSerie = validarPadraoEquipamento(inProdutoDesc.value, '', serie);
+                    if (avisosSerie.length > 0) {
+                        tocarSomFeedback('alerta');
+                        mostrarFeedbackCampo(inSerie, feedbackSerie, 'warn', '⚠ Conferir');
+                        mostrarToastColeta('Lembrete de Padrão (Nº de Série)', avisosSerie.join('<br>'), 'warning');
+                    } else {
+                        tocarSomFeedback('ok');
+                        mostrarFeedbackCampo(inSerie, feedbackSerie, 'ok', '✓ OK');
+                    }
+                }
                 await salvarColeta();
             }
         }
@@ -725,6 +916,8 @@
         inOs.value = ''; inTipoOs.value = 'RETIRADA';
         inProdutoId.value = ''; inProdutoCod.value = ''; inProdutoDesc.value = ''; 
         inMac.value = ''; inSerie.value = ''; inObs.value = '';
+        if (feedbackMac) feedbackMac.style.opacity = '0';
+        if (feedbackSerie) feedbackSerie.style.opacity = '0';
         badgeStatusModal.innerHTML = '';
         tabBtns[0].click();
         
@@ -923,6 +1116,13 @@
             tabBtns[1].click();
             inMac.focus();
             return;
+        }
+
+        // Lembrete não-bloqueante de padrão antes de confirmar
+        const avisosPadrao = validarPadraoEquipamento(inProdutoDesc.value, mac, serie);
+        if (avisosPadrao.length > 0) {
+            tocarSomFeedback('alerta');
+            mostrarToastColeta('Lembrete de Padrão', avisosPadrao.join('<br>'), 'warning', 6000);
         }
 
         const conf = await window.appConfirm('Salvar Coleta', `Deseja gravar o registro do MAC ${mac}?`);

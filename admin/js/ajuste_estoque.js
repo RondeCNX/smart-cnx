@@ -51,6 +51,18 @@
     const lblTotalMacsEnt = moduloContent.querySelector('#lbl-total-macs-ent');
     const lblTotalMacsSai = moduloContent.querySelector('#lbl-total-macs-sai');
 
+    // Ajusta larguras da tabela de MACs (+10% em MAC/Série, tirando de Origem/Destino)
+    const tabelaMacs = tbodyMacs?.closest('table');
+    if (tabelaMacs) {
+        const ths = tabelaMacs.querySelectorAll('thead th');
+        if (ths.length >= 8) {
+            ths[3].style.width = '20%';
+            ths[3].style.minWidth = '165px';
+            ths[4].style.width = '15%';
+            ths[5].style.width = '15%';
+        }
+    }
+
     let usuarioLogadoId = null;
     let isAdmin = false;
     let isGestor = false;
@@ -314,12 +326,7 @@
     }
 
     function renderizarGrid(lista) {
-        if (lista.length === 0) {
-            tbodyAjustes.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 2rem; color:#64748b;">Nenhum ajuste encontrado.</td></tr>`;
-            return;
-        }
-
-        tbodyAjustes.innerHTML = lista.map(r => {
+        window.renderizarTabelaScroll(tbodyAjustes, lista, (r) => {
             const dataFmt = r.data_ajuste ? new Date(r.data_ajuste + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
             
             let btnHtml = `<button class="btn-acao btn-ver" data-id="${r.id}" title="Visualizar" style="background:none; border:none; color:var(--cnx-blue); cursor:pointer;"><i data-lucide="eye" style="width:16px;"></i></button>`;
@@ -346,11 +353,36 @@
                     <td style="padding: 0.6rem 1rem; text-align: center; display: flex; justify-content: center; gap: 8px;">${btnHtml}</td>
                 </tr>
             `;
-        }).join('');
-        lucide.createIcons();
+        }, {
+            colspan: 8,
+            emptyMessage: 'Nenhum ajuste encontrado.'
+        });
     }
 
     // ================= CONTROLE DE LINHAS (ENTRADA / SAÍDA) =================
+    function sincronizarCheckboxesTodos() {
+        const todosEnt = Array.from(tbodyMacs.querySelectorAll('.chk-mac-entrada'));
+        const todosSai = Array.from(tbodyMacs.querySelectorAll('.chk-mac-saida'));
+
+        if (todosEnt.length > 0) {
+            const marcadosEnt = todosEnt.filter(c => c.checked).length;
+            chkAllEntrada.checked = marcadosEnt === todosEnt.length;
+            chkAllEntrada.indeterminate = marcadosEnt > 0 && marcadosEnt < todosEnt.length;
+        } else {
+            chkAllEntrada.checked = false;
+            chkAllEntrada.indeterminate = false;
+        }
+
+        if (todosSai.length > 0) {
+            const marcadosSai = todosSai.filter(c => c.checked).length;
+            chkAllSaida.checked = marcadosSai === todosSai.length;
+            chkAllSaida.indeterminate = marcadosSai > 0 && marcadosSai < todosSai.length;
+        } else {
+            chkAllSaida.checked = false;
+            chkAllSaida.indeterminate = false;
+        }
+    }
+
     function atualizarEstadoLinhaMac(tr, focarErp = false) {
         const chkEnt = tr.querySelector('.chk-mac-entrada');
         const chkSai = tr.querySelector('.chk-mac-saida');
@@ -384,7 +416,7 @@
         });
     }
 
-    function atualizarContadorSelecao() {
+    function atualizarContadorSelecao(marcarAlterado = true) {
         const entCount = tbodyMacs.querySelectorAll('.chk-mac-entrada:checked').length;
         const saiCount = tbodyMacs.querySelectorAll('.chk-mac-saida:checked').length;
         const selCount = obterLinhasSelecionadas().length;
@@ -392,7 +424,9 @@
         if (lblTotalMacsEnt) lblTotalMacsEnt.innerText = entCount;
         if (lblTotalMacsSai) lblTotalMacsSai.innerText = saiCount;
         if (lblTotalMacsSel) lblTotalMacsSel.innerText = selCount;
-        formFoiAlterado = true;
+
+        sincronizarCheckboxesTodos();
+        if (marcarAlterado) formFoiAlterado = true;
     }
 
     // ================= EVENTOS GLOBAIS DA TELA =================
@@ -413,7 +447,13 @@
                 }
                 const conf = await window.appConfirm('Excluir Lote de Ajuste', 'Deseja realmente apagar este Lote? Atenção: Os equipamentos dentro dele voltarão para a fila de PENDENTES.', 'danger');
                 if (conf) {
-                    await window.db.from('coletas_mac').update({ ajuste_estoque_id: null, produto_patrimonio_erp: null, status: 'PENDENTE' }).eq('ajuste_estoque_id', id);
+                    await window.db.from('coletas_mac').update({
+                        ajuste_estoque_id: null,
+                        produto_patrimonio_erp: null,
+                        ajuste_entrada: null,
+                        ajuste_saida: null,
+                        status: 'PENDENTE'
+                    }).eq('ajuste_estoque_id', id);
                     await window.db.from('ajustes_estoque').delete().eq('id', id);
                     window.appAlert('Sucesso', 'Ajuste excluído e MACs revertidos.', 'success'); 
                     buscarAjustes();
@@ -434,7 +474,7 @@
         if (chkItem) {
             const tr = chkItem.closest('tr');
             atualizarEstadoLinhaMac(tr, chkItem.checked);
-            atualizarContadorSelecao();
+            atualizarContadorSelecao(true);
         }
     });
 
@@ -453,20 +493,22 @@
 
     chkAllEntrada.addEventListener('change', () => {
         const isChecked = chkAllEntrada.checked;
+        chkAllEntrada.indeterminate = false;
         tbodyMacs.querySelectorAll('.chk-mac-entrada').forEach(chk => {
             chk.checked = isChecked;
             atualizarEstadoLinhaMac(chk.closest('tr'), false);
         });
-        atualizarContadorSelecao();
+        atualizarContadorSelecao(true);
     });
 
     chkAllSaida.addEventListener('change', () => {
         const isChecked = chkAllSaida.checked;
+        chkAllSaida.indeterminate = false;
         tbodyMacs.querySelectorAll('.chk-mac-saida').forEach(chk => {
             chk.checked = isChecked;
             atualizarEstadoLinhaMac(chk.closest('tr'), false);
         });
-        atualizarContadorSelecao();
+        atualizarContadorSelecao(true);
     });
 
     // ================= NAVEGAÇÃO DE ABAS =================
@@ -600,7 +642,9 @@
         });
 
         chkAllEntrada.checked = false;
+        chkAllEntrada.indeterminate = false;
         chkAllSaida.checked = false;
+        chkAllSaida.indeterminate = false;
         if (lblTotalMacsEnt) lblTotalMacsEnt.innerText = '0';
         if (lblTotalMacsSai) lblTotalMacsSai.innerText = '0';
         if (lblTotalMacsSel) lblTotalMacsSel.innerText = '0';
@@ -643,8 +687,8 @@
         inIdEntrada.value = ''; inIdInventario.value = ''; inObs.value = '';
         inDataAjuste.value = new Date().toISOString().split('T')[0];
         
-        chkAllEntrada.checked = false; chkAllEntrada.disabled = false;
-        chkAllSaida.checked = false; chkAllSaida.disabled = false;
+        chkAllEntrada.checked = false; chkAllEntrada.indeterminate = false; chkAllEntrada.disabled = false;
+        chkAllSaida.checked = false; chkAllSaida.indeterminate = false; chkAllSaida.disabled = false;
         if (lblTotalMacsEnt) lblTotalMacsEnt.innerText = '0';
         if (lblTotalMacsSai) lblTotalMacsSai.innerText = '0';
         if (lblTotalMacsSel) lblTotalMacsSel.innerText = '0';
@@ -772,17 +816,29 @@
         }
 
         macsDisponiveis = ordenarMacsPorProduto(data || []);
-        if (lblTotalMacsEnt) lblTotalMacsEnt.innerText = macsDisponiveis.length;
-        if (lblTotalMacsSai) lblTotalMacsSai.innerText = macsDisponiveis.length;
+        const entCount = macsDisponiveis.filter(m => m.ajuste_entrada !== false).length;
+        const saiCount = macsDisponiveis.filter(m => m.ajuste_saida !== false).length;
+
+        if (lblTotalMacsEnt) lblTotalMacsEnt.innerText = entCount;
+        if (lblTotalMacsSai) lblTotalMacsSai.innerText = saiCount;
         if (lblTotalMacsSel) lblTotalMacsSel.innerText = macsDisponiveis.length;
         
         renderizarGridMacs(modo === 'editar', true);
+
+        if (modo === 'visualizar') {
+            chkAllEntrada.checked = macsDisponiveis.length > 0 && entCount === macsDisponiveis.length;
+            chkAllEntrada.indeterminate = entCount > 0 && entCount < macsDisponiveis.length;
+            chkAllSaida.checked = macsDisponiveis.length > 0 && saiCount === macsDisponiveis.length;
+            chkAllSaida.indeterminate = saiCount > 0 && saiCount < macsDisponiveis.length;
+        } else {
+            sincronizarCheckboxesTodos();
+        }
     }
 
     function renderizarGridMacs(editavel, jaSalvos = false) {
         tbodyMacs.innerHTML = macsDisponiveis.map(m => {
             const pDesc = m.produto_snapshot || (m.produto ? `${window.fmtCod(m.produto.codigo)} - ${m.produto.descricao}` : '-');
-            const mDesc = `<div style="font-weight:800; color:var(--cnx-orange);">${m.mac}</div><div style="font-size:0.7rem; color:#64748b;">SN: ${m.numero_serie || '-'}</div>`;
+            const mDesc = `<div style="font-weight:800; color:var(--cnx-orange); white-space:nowrap;">${m.mac}</div><div style="font-size:0.7rem; color:#64748b; white-space:nowrap;">SN: ${m.numero_serie || '-'}</div>`;
             const origDesc = m.almoxarifado_origem_snapshot || (m.almoxarifado_origem
                 ? `${window.fmtCod(m.almoxarifado_origem.codigo)} - ${m.almoxarifado_origem.descricao}`
                 : '-');
@@ -792,22 +848,29 @@
             const dFmt = m.data_coleta ? new Date(m.data_coleta + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
             const oDesc = `<div style="font-weight:700; color:var(--cnx-blue);">${m.numero_os || '-'}</div><div style="font-size:0.7rem; color:#64748b;">${dFmt}</div>`;
             
+            const entMarcada = jaSalvos ? (m.ajuste_entrada !== false) : false;
+            const saiMarcada = jaSalvos ? (m.ajuste_saida !== false) : false;
+
             if (editavel) {
-                const checkedStr = jaSalvos ? 'checked' : '';
-                const disabledStr = jaSalvos ? '' : 'disabled';
-                const bgCor = jaSalvos ? 'background: #f0fdf4;' : '';
+                const algumMarcado = entMarcada || saiMarcada;
+                const entChecked = entMarcada ? 'checked' : '';
+                const saiChecked = saiMarcada ? 'checked' : '';
+                const disabledStr = algumMarcado ? '' : 'disabled';
+                const bgCor = (entMarcada && saiMarcada)
+                    ? 'background: #f0fdf4;'
+                    : (algumMarcado ? 'background: #fffbeb;' : '');
                 const valErp = m.produto_patrimonio_erp || '';
 
                 return `
                 <tr data-coleta-id="${m.id}" style="border-bottom: 1px solid #f1f5f9; transition: background 0.2s; ${bgCor}">
                     <td style="padding: 0.5rem 0.35rem; text-align: center;">
-                        <input type="checkbox" class="chk-mac-entrada" data-id="${m.id}" title="Entrada" ${checkedStr} style="cursor: pointer; accent-color: #16a34a;">
+                        <input type="checkbox" class="chk-mac-entrada" data-id="${m.id}" title="Entrada" ${entChecked} style="cursor: pointer; accent-color: #16a34a;">
                     </td>
                     <td style="padding: 0.5rem 0.35rem; text-align: center; border-right: 1px solid #f1f5f9;">
-                        <input type="checkbox" class="chk-mac-saida" data-id="${m.id}" title="Saída" ${checkedStr} style="cursor: pointer; accent-color: #2563eb;">
+                        <input type="checkbox" class="chk-mac-saida" data-id="${m.id}" title="Saída" ${saiChecked} style="cursor: pointer; accent-color: #2563eb;">
                     </td>
                     <td style="padding: 0.6rem; font-size: 0.76rem;">${pDesc}</td>
-                    <td style="padding: 0.6rem;">${mDesc}</td>
+                    <td style="padding: 0.6rem; white-space: nowrap;">${mDesc}</td>
                     <td style="padding: 0.6rem; font-size: 0.75rem; color: #334155;">${origDesc}</td>
                     <td style="padding: 0.6rem; font-size: 0.75rem; color: #334155;">${destDesc}</td>
                     <td style="padding: 0.6rem;">${oDesc}</td>
@@ -816,12 +879,19 @@
                     </td>
                 </tr>`;
             } else {
+                const iconeEnt = entMarcada
+                    ? `<i data-lucide="check" style="color:#16a34a; width:15px;"></i>`
+                    : `<span style="color:#cbd5e1; font-weight:700;">-</span>`;
+                const iconeSai = saiMarcada
+                    ? `<i data-lucide="check" style="color:#2563eb; width:15px;"></i>`
+                    : `<span style="color:#cbd5e1; font-weight:700;">-</span>`;
+
                 return `
                 <tr data-coleta-id="${m.id}" style="border-bottom: 1px solid #f1f5f9; background: #f8fafc;">
-                    <td style="padding: 0.5rem 0.35rem; text-align: center;"><i data-lucide="check" style="color:#16a34a; width:15px;"></i></td>
-                    <td style="padding: 0.5rem 0.35rem; text-align: center; border-right: 1px solid #f1f5f9;"><i data-lucide="check" style="color:#2563eb; width:15px;"></i></td>
+                    <td style="padding: 0.5rem 0.35rem; text-align: center;">${iconeEnt}</td>
+                    <td style="padding: 0.5rem 0.35rem; text-align: center; border-right: 1px solid #f1f5f9;">${iconeSai}</td>
                     <td style="padding: 0.6rem; font-size: 0.76rem;">${pDesc}</td>
-                    <td style="padding: 0.6rem;">${mDesc}</td>
+                    <td style="padding: 0.6rem; white-space: nowrap;">${mDesc}</td>
                     <td style="padding: 0.6rem; font-size: 0.75rem; color: #334155;">${origDesc}</td>
                     <td style="padding: 0.6rem; font-size: 0.75rem; color: #334155;">${destDesc}</td>
                     <td style="padding: 0.6rem;">${oDesc}</td>
@@ -831,6 +901,8 @@
                 </tr>`;
             }
         }).join('');
+
+        if (editavel) sincronizarCheckboxesTodos();
         lucide.createIcons();
     }
 
@@ -894,7 +966,12 @@
                 window.appAlert("Atenção", "Você marcou um MAC mas não informou o Novo ID Patrimônio (ERP) na frente dele.", "warning");
                 inErp.focus(); return;
             }
-            macsParaAtualizar.push({ id_coleta: tr.dataset.coletaId, novo_id_erp: valErp });
+            macsParaAtualizar.push({
+                id_coleta: tr.dataset.coletaId,
+                novo_id_erp: valErp,
+                ajuste_entrada: !!tr.querySelector('.chk-mac-entrada')?.checked,
+                ajuste_saida: !!tr.querySelector('.chk-mac-saida')?.checked
+            });
         }
 
         const idsSelecionados = new Set(macsParaAtualizar.map(i => i.id_coleta));
@@ -927,6 +1004,8 @@
                     await window.db.from('coletas_mac').update({
                         produto_patrimonio_erp: item.novo_id_erp,
                         ajuste_estoque_id: newAjuste.id,
+                        ajuste_entrada: item.ajuste_entrada,
+                        ajuste_saida: item.ajuste_saida,
                         status: 'AJUSTADO'
                     }).eq('id', item.id_coleta);
                 }
@@ -938,6 +1017,8 @@
                     await window.db.from('coletas_mac').update({
                         produto_patrimonio_erp: item.novo_id_erp,
                         ajuste_estoque_id: registroEmEdicaoId,
+                        ajuste_entrada: item.ajuste_entrada,
+                        ajuste_saida: item.ajuste_saida,
                         status: 'AJUSTADO'
                     }).eq('id', item.id_coleta);
                 }
@@ -946,6 +1027,8 @@
                     await window.db.from('coletas_mac').update({
                         produto_patrimonio_erp: null,
                         ajuste_estoque_id: null,
+                        ajuste_entrada: null,
+                        ajuste_saida: null,
                         status: 'PENDENTE'
                     }).in('id', macsParaDesvincular);
                 }

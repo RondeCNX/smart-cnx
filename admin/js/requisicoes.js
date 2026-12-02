@@ -441,12 +441,7 @@
     }
 
     function renderizarGrid(lista) {
-        if (lista.length === 0) {
-            tbodyReqs.innerHTML = `<tr><td colspan="6" style="text-align:center; padding: 2rem; color:#64748b;">Nenhuma requisição encontrada.</td></tr>`;
-            return;
-        }
-
-        tbodyReqs.innerHTML = lista.map(r => {
+        window.renderizarTabelaScroll(tbodyReqs, lista, (r) => {
             const dataFmt = new Date(r.criado_em).toLocaleDateString('pt-BR');
             const isRequisitante = meusAlmoxarifadosIds.includes(r.almoxarifado_requisitante_id);
             const isAbastecedor = meusAlmoxarifadosIds.includes(r.almoxarifado_abastecedor_id);
@@ -492,8 +487,10 @@
                     <td style="padding: 0.6rem 1.25rem; text-align: center; display: flex; justify-content: center; gap: 8px;">${btnHtml}</td>
                 </tr>
             `;
-        }).join('');
-        lucide.createIcons();
+        }, {
+            colspan: 6,
+            emptyMessage: 'Nenhuma requisição encontrada.'
+        });
     }
 
     // ================= ABAS DO FORMULÁRIO =================

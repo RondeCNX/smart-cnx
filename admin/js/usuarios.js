@@ -298,12 +298,7 @@
     }
 
     function renderizarGrid(lista) {
-        if (lista.length === 0) {
-            tbodyUsuarios.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 2rem; color:#64748b;">Nenhum usuário corresponde aos filtros.</td></tr>`;
-            return;
-        }
-
-        tbodyUsuarios.innerHTML = lista.map(u => {
+        window.renderizarTabelaScroll(tbodyUsuarios, lista, (u) => {
             const statusBadge = u.ativo 
                 ? `<span style="background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 4px; font-size: 0.65rem; font-weight: 800;">ATIVO</span>`
                 : `<span style="background: #fee2e2; color: #991b1b; padding: 2px 8px; border-radius: 4px; font-size: 0.65rem; font-weight: 800;">INATIVO</span>`;
@@ -329,8 +324,10 @@
                     </td>
                 </tr>
             `;
-        }).join('');
-        lucide.createIcons();
+        }, {
+            colspan: 5,
+            emptyMessage: 'Nenhum usuário corresponde aos filtros.'
+        });
     }
 
 

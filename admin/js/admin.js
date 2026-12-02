@@ -1866,3 +1866,88 @@ document.addEventListener('keydown', (e) => {
         }
     }
 });
+
+// ================= UTILITÁRIO GLOBAL: SCROLL INFINITO EM TABELAS =================
+window.renderizarTabelaScroll = function(tbody, lista, renderRowFn, options = {}) {
+    if (!tbody) return;
+
+    const {
+        pageSize = 40,
+        colspan = tbody.closest('table')?.querySelectorAll('thead th').length || 6,
+        emptyMessage = 'Nenhum registro encontrado.',
+        scrollContainer = tbody.closest('.table-scroll-wrapper') || tbody.parentElement?.parentElement,
+        onBatchRendered = null
+    } = options;
+
+    const dados = Array.isArray(lista) ? lista : [];
+    let indiceAtual = 0;
+    let carregando = false;
+
+    if (scrollContainer) {
+        scrollContainer.scrollTop = 0;
+    }
+
+    if (dados.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${colspan}" style="text-align:center; padding: 2rem; color:#64748b;">${emptyMessage}</td></tr>`;
+        if (scrollContainer) scrollContainer._carregarMaisScroll = null;
+        return;
+    }
+
+    function renderizarProximoLote() {
+        if (carregando || indiceAtual >= dados.length) return;
+        carregando = true;
+
+        const rowLoader = tbody.querySelector('.scroll-load-more-row');
+        if (rowLoader) rowLoader.remove();
+
+        const fim = Math.min(indiceAtual + pageSize, dados.length);
+        let htmlLote = '';
+        for (let i = indiceAtual; i < fim; i++) {
+            htmlLote += renderRowFn(dados[i], i);
+        }
+
+        if (indiceAtual === 0) {
+            tbody.innerHTML = htmlLote;
+        } else {
+            tbody.insertAdjacentHTML('beforeend', htmlLote);
+        }
+
+        indiceAtual = fim;
+
+        if (indiceAtual < dados.length) {
+            const restantes = dados.length - indiceAtual;
+            tbody.insertAdjacentHTML('beforeend', `
+                <tr class="scroll-load-more-row" style="cursor: pointer; background: #f8fafc;">
+                    <td colspan="${colspan}" style="text-align: center; padding: 0.75rem; font-size: 0.75rem; font-weight: 700; color: #64748b;">
+                        <i data-lucide="chevrons-down" style="width: 14px; height: 14px; vertical-align: middle; margin-right: 4px; color: var(--cnx-orange);"></i>
+                        Role para carregar mais (${restantes} restante${restantes === 1 ? '' : 's'})
+                    </td>
+                </tr>
+            `);
+            const novaRow = tbody.querySelector('.scroll-load-more-row');
+            if (novaRow) novaRow.addEventListener('click', renderizarProximoLote);
+        }
+
+        if (window.lucide) lucide.createIcons();
+        if (typeof onBatchRendered === 'function') onBatchRendered(tbody, indiceAtual, dados.length);
+
+        carregando = false;
+    }
+
+    if (scrollContainer) {
+        scrollContainer._carregarMaisScroll = renderizarProximoLote;
+
+        if (!scrollContainer._scrollInfinitoAtivo) {
+            scrollContainer._scrollInfinitoAtivo = true;
+            scrollContainer.addEventListener('scroll', () => {
+                if (typeof scrollContainer._carregarMaisScroll !== 'function') return;
+                const distanciaFim = scrollContainer.scrollHeight - scrollContainer.scrollTop - scrollContainer.clientHeight;
+                if (distanciaFim <= 120) {
+                    scrollContainer._carregarMaisScroll();
+                }
+            }, { passive: true });
+        }
+    }
+
+    renderizarProximoLote();
+};

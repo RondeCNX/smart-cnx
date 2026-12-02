@@ -1,4 +1,17 @@
 <!-- admin/pages/coleta_mac.html -->
+<style>
+    @keyframes scanFlashOk {
+        0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55); border-color: #16a34a; background-color: #f0fdf4; }
+        100% { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); border-color: #fdba74; background-color: white; }
+    }
+    @keyframes scanFlashWarn {
+        0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.55); border-color: #f59e0b; background-color: #fffbeb; }
+        100% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); border-color: #fdba74; background-color: white; }
+    }
+    .scan-flash-ok { animation: scanFlashOk 0.65s ease-out; }
+    .scan-flash-warn { animation: scanFlashWarn 0.75s ease-out; }
+</style>
+
 <div class="modulo-container" id="modulo-coleta-mac">
     <div class="modulo-header">
         <div>
@@ -178,11 +191,17 @@
 
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
                         <div class="form-group">
-                            <label style="font-size: 0.7rem; font-weight: 800; color: #ea580c; text-transform: uppercase;">MAC (Gpon) <span style="color:red;">*</span></label>
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                                <label style="font-size: 0.7rem; font-weight: 800; color: #ea580c; text-transform: uppercase; margin: 0;">MAC (Gpon) <span style="color:red;">*</span></label>
+                                <span id="feedback-mac" style="font-size: 0.68rem; font-weight: 800; opacity: 0; transition: opacity 0.2s;"></span>
+                            </div>
                             <input type="text" id="coleta-mac" class="input-standard input-upper" placeholder="Digite ou bipe o MAC..." style="width: 100%; padding: 0.6rem; border: 1px solid #fdba74; border-radius: 4px; font-weight: 800; color: #ea580c;">
                         </div>
                         <div class="form-group">
-                            <label style="font-size: 0.7rem; font-weight: 800; color: #ea580c; text-transform: uppercase;">Nº de Série (MAC)</label>
+                            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                                <label style="font-size: 0.7rem; font-weight: 800; color: #ea580c; text-transform: uppercase; margin: 0;">Nº de Série (MAC)</label>
+                                <span id="feedback-serie" style="font-size: 0.68rem; font-weight: 800; opacity: 0; transition: opacity 0.2s;"></span>
+                            </div>
                             <input type="text" id="coleta-serie" class="input-standard input-upper" placeholder="Digite ou bipe o SN..." style="width: 100%; padding: 0.6rem; border: 1px solid #fdba74; border-radius: 4px; font-weight: 800; color: #ea580c;">
                         </div>
                     </div>
@@ -266,4 +285,7 @@
             </div>
         </div>
     </div>
+
+    <!-- CONTAINER DE TOASTS (LEMBRETES NÃO-BLOQUEANTES) -->
+    <div id="coleta-toast-container" style="position: fixed; top: 18px; right: 18px; z-index: 11500; display: flex; flex-direction: column; gap: 8px; max-width: 390px; pointer-events: none;"></div>
 </div>

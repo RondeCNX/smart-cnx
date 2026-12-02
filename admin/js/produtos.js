@@ -259,12 +259,7 @@
     }
 
     function renderizarGrid(lista) {
-        if (lista.length === 0) {
-            tbodyProdutos.innerHTML = `<tr><td colspan="6" style="text-align:center; padding: 2rem; color:#64748b;">Nenhum registro encontrado.</td></tr>`;
-            return;
-        }
-
-        tbodyProdutos.innerHTML = lista.map(p => {
+        window.renderizarTabelaScroll(tbodyProdutos, lista, (p) => {
             const isAtivo = p.status === 'ATIVO';
             const statusBadge = isAtivo 
                 ? `<span style="background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 4px; font-size: 0.65rem; font-weight: 800;">ATIVO</span>`
@@ -292,8 +287,10 @@
                     </td>
                 </tr>
             `;
-        }).join('');
-        lucide.createIcons();
+        }, {
+            colspan: 6,
+            emptyMessage: 'Nenhum registro encontrado.'
+        });
     }
 
     // ================== AÇÕES DO MODAL ==================
