@@ -80,8 +80,10 @@
     let scannerAtivo = false;
     let camerasDisponiveis = [];
     let cameraSelecionadaId = localStorage.getItem('cnx_mobile_camera_id') || '';
-    let zoomAtual = parseFloat(localStorage.getItem('cnx_mobile_camera_zoom') || '1') || 1;
-    const NIVEIS_ZOOM = [1, 1.5, 2];
+    let zoomAtual = parseFloat(localStorage.getItem('cnx_mobile_camera_zoom') || '1.5') || 1.5;
+    const NIVEIS_ZOOM = [1, 1.5, 2, 2.5];
+    let lanternaAtiva = false;
+    let suportaLanterna = false;
 
     let confAlmoxId = null;
     let confAlmoxNome = '';
@@ -209,14 +211,14 @@
             if (!audioCtx) audioCtx = new AudioContextClass();
             if (audioCtx.state === 'suspended') audioCtx.resume();
 
-            const tocarNota = (freq, inicio, duracao) => {
+            const tocarNota = (freq, inicio, duracao, onda = 'triangle', vol = 0.5) => {
                 const osc = audioCtx.createOscillator();
                 const gain = audioCtx.createGain();
-                osc.type = 'triangle';
+                osc.type = onda;
                 osc.frequency.setValueAtTime(freq, inicio);
 
                 gain.gain.setValueAtTime(0.001, inicio);
-                gain.gain.exponentialRampToValueAtTime(0.5, inicio + 0.015);
+                gain.gain.exponentialRampToValueAtTime(vol, inicio + 0.015);
                 gain.gain.exponentialRampToValueAtTime(0.001, inicio + duracao);
 
                 osc.connect(gain);
@@ -226,7 +228,10 @@
             };
 
             const agora = audioCtx.currentTime;
-            if (tipo === 'serial') {
+            if (tipo === 'alerta') {
+                tocarNota(440, agora, 0.11, 'sawtooth', 0.25);
+                tocarNota(330, agora + 0.12, 0.16, 'sawtooth', 0.25);
+            } else if (tipo === 'serial') {
                 tocarNota(1050, agora, 0.11);
                 tocarNota(1400, agora + 0.13, 0.16);
             } else {
@@ -237,6 +242,79 @@
         }
     }
 
+    function pulsarScannerVisual(tipo = 'ok') {
+        const box = document.querySelector('#coleta-passo-scanner .scanner-box');
+        const linha = document.getElementById('m-laser-guide-preciso');
+        if (box) {
+            box.classList.remove('scan-ok', 'scan-warn');
+            void box.offsetWidth;
+            box.classList.add(tipo === 'warn' ? 'scan-warn' : 'scan-ok');
+            setTimeout(() => box.classList.remove('scan-ok', 'scan-warn'), 650);
+        }
+        if (linha) {
+            linha.style.background = tipo === 'warn' ? '#f59e0b' : '#22c55e';
+            linha.style.boxShadow = tipo === 'warn' ? '0 0 8px rgba(245,158,11,0.95)' : '0 0 8px rgba(34,197,94,0.95)';
+            setTimeout(() => {
+                linha.style.background = '#f26522';
+                linha.style.boxShadow = '0 0 6px rgba(242,101,34,0.9)';
+            }, 600);
+        }
+    }
+
+    function validarPadraoEquipamentoMobile(prodDescRaw, macRaw, serieRaw) {
+        const avisos = [];
+        const desc = String(prodDescRaw || '').toUpperCase();
+        const mac = String(macRaw || '').trim().toUpperCase();
+        const serie = String(serieRaw || '').trim().toUpperCase();
+
+        const isOnu = desc.includes('ONU') || desc.includes('GPON');
+        const isMesh = desc.includes('ROTEADOR') || desc.includes('MESH');
+        const isAntena = desc.includes('ANTENA') || desc.includes('UBIQUITI') || desc.includes('BEAM');
+
+        if (mac) {
+            const macLimpo = mac.replace(/[:\-\s]/g, '');
+            if (macLimpo.length !== 12) {
+                avisos.push(`MAC com ${macLimpo.length} dígitos (padrão: 12)`);
+            } else if (isOnu) {
+                const temPrefixoOnu = macLimpo.startsWith('ZTEG') || macLimpo.startsWith('ZICG');
+                if (!temPrefixoOnu) {
+                    avisos.push('MAC não começa com ZTEG/ZICG (verifique se não bipou o Nº de Série)');
+                } else if (/[^0-9A-F]/.test(macLimpo.slice(4))) {
+                    avisos.push('MAC contém caracteres fora de 0-9/A-F');
+                }
+            } else if (isMesh) {
+                if (macLimpo.startsWith('ZTE')) {
+                    avisos.push('MAC começa com ZTE (em Mesh isso costuma ser o Nº de Série)');
+                } else if (/[^0-9A-F]/.test(macLimpo)) {
+                    avisos.push('MAC contém caracteres fora do hexadecimal');
+                }
+            } else if (isAntena && /[^0-9A-F]/.test(macLimpo)) {
+                avisos.push('MAC contém caracteres fora do hexadecimal');
+            }
+        }
+
+        if (serie) {
+            const serieLimpo = serie.replace(/[:\-\s]/g, '');
+            if (isOnu) {
+                if (serieLimpo.startsWith('ZTEG') || serieLimpo.startsWith('ZICG')) {
+                    avisos.push('Série começa com ZTEG/ZICG (verifique se não bipou o MAC)');
+                } else if (serieLimpo.length !== 12) {
+                    avisos.push(`Série com ${serieLimpo.length} dígitos (padrão ONU: 12)`);
+                } else if (/[^0-9A-F]/.test(serieLimpo)) {
+                    avisos.push('Série contém caracteres fora de 0-9/A-F');
+                }
+            } else if (isMesh) {
+                if (serieLimpo.length !== 15) {
+                    avisos.push(`Série com ${serieLimpo.length} dígitos (padrão Mesh: 15)`);
+                } else if (!serieLimpo.startsWith('ZTE')) {
+                    avisos.push('Série de Mesh normalmente inicia com ZTE');
+                }
+            }
+        }
+
+        return avisos;
+    }
+
     function focarAreaCamera() {
         const alvo = document.getElementById('qr-reader') || document.getElementById('coleta-passo-scanner');
         if (!alvo) return;
@@ -245,19 +323,31 @@
         }, 180);
     }
 
-    // ================= CONTROLE DE CÂMERA (SELETOR DE LENTE, FOCO E ZOOM) =================
+    // ================= CONTROLE DE CÂMERA (SELETOR DE LENTE, FOCO, ZOOM E LANTERNA) =================
+    function atualizarBotaoLanterna() {
+        const btn = document.getElementById('btn-lanterna-camera');
+        if (!btn) return;
+        btn.style.opacity = suportaLanterna ? '1' : '0.45';
+        btn.style.background = lanternaAtiva ? '#fef3c7' : '#f8fafc';
+        btn.style.borderColor = lanternaAtiva ? '#f59e0b' : '#cbd5e1';
+        btn.style.color = lanternaAtiva ? '#b45309' : '#0f172a';
+    }
+
     function garantirControlesCamera() {
         const reader = document.getElementById('qr-reader');
         if (!reader || document.getElementById('m-camera-controls')) return;
 
         const bar = document.createElement('div');
         bar.id = 'm-camera-controls';
-        bar.style.cssText = 'display:flex; align-items:center; gap:8px; margin-bottom:8px;';
+        bar.style.cssText = 'display:flex; align-items:center; gap:6px; margin-bottom:8px;';
         bar.innerHTML = `
             <select id="col-select-camera" style="flex:1; min-width:0; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; color:#1e293b; font-size:0.78rem; font-weight:600;">
                 <option value="">Carregando câmeras...</option>
             </select>
-            <button type="button" id="btn-zoom-camera" style="padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; color:#0f172a; font-size:0.78rem; font-weight:700; white-space:nowrap; display:flex; align-items:center; gap:4px; cursor:pointer;">
+            <button type="button" id="btn-lanterna-camera" title="Lanterna (Flash)" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; color:#0f172a; font-size:0.78rem; font-weight:700; display:flex; align-items:center; justify-content:center; cursor:pointer;">
+                <i data-lucide="flashlight" style="width:15px; height:15px;"></i>
+            </button>
+            <button type="button" id="btn-zoom-camera" title="Alternar Zoom" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; color:#0f172a; font-size:0.78rem; font-weight:700; white-space:nowrap; display:flex; align-items:center; gap:4px; cursor:pointer;">
                 <i data-lucide="zoom-in" style="width:14px; height:14px;"></i>
                 <span id="lbl-zoom-camera">${zoomAtual}x</span>
             </button>
@@ -289,6 +379,22 @@
             localStorage.setItem('cnx_mobile_camera_zoom', String(zoomAtual));
             const lbl = document.getElementById('lbl-zoom-camera');
             if (lbl) lbl.innerText = `${zoomAtual}x`;
+            await aplicarAjustesLente();
+        });
+
+        document.getElementById('btn-lanterna-camera')?.addEventListener('click', async () => {
+            if (!suportaLanterna) {
+                mostrarToast('Lanterna não suportada nesta lente.', 'info', 1600);
+                return;
+            }
+            lanternaAtiva = !lanternaAtiva;
+            await aplicarAjustesLente();
+            atualizarBotaoLanterna();
+        });
+
+        // Toque na área da câmera tenta refocar
+        reader.addEventListener('click', async () => {
+            if (!scannerAtivo) return;
             await aplicarAjustesLente();
         });
     }
@@ -370,6 +476,14 @@
                 advanced.push({ focusMode: 'continuous' });
             }
 
+            suportaLanterna = Boolean(caps?.torch);
+            if (suportaLanterna) {
+                advanced.push({ torch: lanternaAtiva });
+            } else {
+                lanternaAtiva = false;
+            }
+            atualizarBotaoLanterna();
+
             const btnZoom = document.getElementById('btn-zoom-camera');
             if (caps?.zoom) {
                 const minZ = caps.zoom.min ?? 1;
@@ -385,7 +499,7 @@
                 await html5QrCode.applyVideoConstraints({ advanced });
             }
         } catch (err) {
-            console.warn('Ajuste de foco/zoom não suportado nesta lente:', err);
+            console.warn('Ajuste de foco/zoom/lanterna não suportado nesta lente:', err);
         }
     }
 
@@ -1033,18 +1147,24 @@
             }
 
             if (!html5QrCode) {
-                // Foca em códigos de barras 1D (evita ler QR Codes acidentais na etiqueta)
+                // Foca em códigos de barras 1D + ativa BarcodeDetector nativo (muito mais rápido no Android)
                 const formatos = typeof Html5QrcodeSupportedFormats !== 'undefined'
                     ? [
                         Html5QrcodeSupportedFormats.CODE_128,
                         Html5QrcodeSupportedFormats.CODE_39,
+                        Html5QrcodeSupportedFormats.CODE_93,
                         Html5QrcodeSupportedFormats.EAN_13,
                         Html5QrcodeSupportedFormats.ITF
                     ]
                     : undefined;
-                html5QrCode = formatos
-                    ? new Html5Qrcode('qr-reader', { formatsToSupport: formatos, verbose: false })
-                    : new Html5Qrcode('qr-reader');
+
+                const configInstancia = {
+                    verbose: false,
+                    experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+                };
+                if (formatos) configInstancia.formatsToSupport = formatos;
+
+                html5QrCode = new Html5Qrcode('qr-reader', configInstancia);
             }
 
             const cameraConfig = cameraSelecionadaId
@@ -1057,15 +1177,16 @@
                 {
                     fps: 15,
                     disableFlip: true,
-                    // Faixa estreita horizontal: decodifica somente o código sob a linha guia
+                    // Faixa horizontal com altura suficiente para não cortar barras finas ao tremer
                     qrbox: (viewfinderWidth, viewfinderHeight) => ({
-                        width: Math.min(300, Math.floor(viewfinderWidth * 0.88)),
-                        height: Math.max(44, Math.min(58, Math.floor(viewfinderHeight * 0.16)))
+                        width: Math.min(340, Math.floor(viewfinderWidth * 0.90)),
+                        height: Math.max(95, Math.min(140, Math.floor(viewfinderHeight * 0.34)))
                     }),
                     videoConstraints: {
                         ...(cameraSelecionadaId ? { deviceId: { exact: cameraSelecionadaId } } : { facingMode: 'environment' }),
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 },
+                        focusMode: { ideal: 'continuous' }
                     }
                 },
                 (texto) => processarCodigoCapturado(texto)
@@ -1079,7 +1200,7 @@
                 if (!linha) {
                     linha = document.createElement('div');
                     linha.id = 'm-laser-guide-preciso';
-                    linha.style.cssText = 'position:absolute; left:6%; right:6%; top:50%; height:2px; background:#f26522; box-shadow:0 0 6px rgba(242,101,34,0.9); transform:translateY(-50%); pointer-events:none; z-index:20;';
+                    linha.style.cssText = 'position:absolute; left:5%; right:5%; top:50%; height:2px; background:#f26522; box-shadow:0 0 6px rgba(242,101,34,0.9); transform:translateY(-50%); pointer-events:none; z-index:20; transition: background 0.2s, box-shadow 0.2s;';
                     readerEl.appendChild(linha);
                 }
             }
@@ -1093,6 +1214,9 @@
     }
 
     async function pararScanner() {
+        lanternaAtiva = false;
+        suportaLanterna = false;
+        atualizarBotaoLanterna();
         if (html5QrCode && scannerAtivo) {
             try { await html5QrCode.stop(); } catch {}
             scannerAtivo = false;
@@ -1109,16 +1233,26 @@
 
         if (etapaScan === 'MAC') {
             if (loteMac.some(i => i.mac === codigo)) {
+                tocarBipConfirmacao('alerta');
                 mAlert('MAC Duplicado', `O MAC <strong>${codigo}</strong> já está neste lote.`).then(() => { bloqueioLeitura = false; });
                 return;
             }
             macTemp = codigo;
-            tocarBipConfirmacao('mac');
-            mostrarToast('MAC lido! Agora leia o Nº de Série.', 'info', 2200);
+            const avisosMac = validarPadraoEquipamentoMobile(modeloSelecionado?.nome, macTemp, '');
+            if (avisosMac.length > 0) {
+                tocarBipConfirmacao('alerta');
+                pulsarScannerVisual('warn');
+                mostrarToast(`⚠ Atenção: ${avisosMac[0]}`, 'warning', 4200);
+            } else {
+                tocarBipConfirmacao('mac');
+                pulsarScannerVisual('ok');
+                mostrarToast('MAC lido! Agora leia o Nº de Série.', 'info', 2000);
+            }
             iniciarEtapaScan('SERIAL');
             setTimeout(() => { bloqueioLeitura = false; }, 900);
         } else {
             if (loteMac.some(i => i.numero_serie === codigo)) {
+                tocarBipConfirmacao('alerta');
                 mAlert('Série Duplicada', `O Nº de Série <strong>${codigo}</strong> já está neste lote.`).then(() => { bloqueioLeitura = false; });
                 return;
             }
@@ -1130,8 +1264,17 @@
                 numero_serie: codigo
             });
             renderizarLote();
-            tocarBipConfirmacao('serial');
-            mostrarToast(`Nº de Série lido! (${loteMac.length} no lote)`, 'success', 2000);
+
+            const avisosSerie = validarPadraoEquipamentoMobile(modeloSelecionado?.nome, '', codigo);
+            if (avisosSerie.length > 0) {
+                tocarBipConfirmacao('alerta');
+                pulsarScannerVisual('warn');
+                mostrarToast(`⚠ Adicionado (#${loteMac.length}) — ${avisosSerie[0]}`, 'warning', 4500);
+            } else {
+                tocarBipConfirmacao('serial');
+                pulsarScannerVisual('ok');
+                mostrarToast(`Nº de Série lido! (${loteMac.length} no lote)`, 'success', 2000);
+            }
 
             const manter = document.getElementById('col-manter-modelo').checked;
             if (manter) iniciarEtapaScan('MAC');
@@ -1145,6 +1288,14 @@
         const val = document.getElementById('col-input-manual').value;
         if (!val.trim()) return;
         processarCodigoCapturado(val);
+    });
+
+    document.getElementById('col-input-manual')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const val = e.target.value;
+            if (val.trim()) processarCodigoCapturado(val);
+        }
     });
 
     function renderizarLote() {
@@ -1300,8 +1451,8 @@
         container.innerHTML = requisicoesCache.map(r => {
             const st = String(r.status || '').toUpperCase();
             const cod = r.codigo ? String(r.codigo).padStart(6, '0') : String(r.id).slice(0, 6);
-            const nomeDestino = almoxMap[r.almoxarifado_requisitante_id] || '-';
-            const nomeOrigem = almoxMap[r.almoxarifado_abastecedor_id] || '-';
+            const nomeDestino = r.almoxarifado_requisitante_snapshot || almoxMap[r.almoxarifado_requisitante_id] || '-';
+            const nomeOrigem = r.almoxarifado_abastecedor_snapshot || almoxMap[r.almoxarifado_abastecedor_id] || '-';
             const dataRaw = r.data_solicitacao || r.data_criacao || r.criado_em || r.atualizado_em;
             const dt = dataRaw ? new Date(dataRaw).toLocaleDateString('pt-BR') : '-';
             const podeReceber = statusAguardandoReceb.includes(st);
@@ -1392,7 +1543,7 @@
         reqFormItens = (itens || []).map(i => ({
             id: i.id,
             produto_id: i.produto_id,
-            nome: i.produtos ? `${fmtCod(i.produtos.codigo)} - ${i.produtos.descricao}` : 'Produto',
+            nome: i.produto_snapshot || (i.produtos ? `${fmtCod(i.produtos.codigo)} - ${i.produtos.descricao}` : 'Produto'),
             qtd: Number(i.qtd_solicitada) || 0
         }));
         reqFormItensOriginais = reqFormItens.map(i => ({ ...i }));
@@ -1550,6 +1701,17 @@
         renderizarItensFormReq();
     };
 
+    function formatarObsMobile(texto) {
+        if (!texto) return '';
+        const normalizado = String(texto)
+            .replace(/\s+(?=\[(?:ITEM CORTADO|CORTE EM|REJEITADO|CANCELADO))/gi, '\n')
+            .trim();
+        return normalizado
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
     window.verRequisicaoMobile = async function(reqId, modoReceber) {
         const req = requisicoesCache.find(r => r.id === reqId);
         if (!req) return;
@@ -1558,28 +1720,53 @@
         const cod = req.codigo ? String(req.codigo).padStart(6, '0') : String(req.id).slice(0, 6);
         document.getElementById('modal-det-titulo').innerText = modoReceber ? `Receber Req. #${cod}` : `Requisição #${cod}`;
 
+        const stReq = String(req.status || '').toUpperCase();
+        const jaEnviada = ['ENVIADA', 'ENVIADO', 'EM TRANSITO', 'AGUARDANDO RECEBIMENTO', 'CONCLUIDA', 'CONCLUÍDA', 'RECEBIDA', 'DIVERGENCIA', 'DIVERGÊNCIA'].includes(stReq);
+        const jaAprovada = jaEnviada || stReq === 'APROVADA';
+
         const itensHtml = (itens || []).map(i => {
-            const nome = i.produtos ? `${fmtCod(i.produtos.codigo)} - ${i.produtos.descricao}` : 'Produto';
-            const qtdEnv = i.qtd_enviada ?? i.qtd_aprovada ?? i.qtd_solicitada;
+            const nome = i.produto_snapshot || (i.produtos ? `${fmtCod(i.produtos.codigo)} - ${i.produtos.descricao}` : 'Produto');
+            const qtdAprov = i.qtd_aprovada;
+            const qtdEnv = i.qtd_enviada;
+            const qtdPadraoRec = qtdEnv ?? qtdAprov ?? i.qtd_solicitada;
+
+            const partesQtd = [`Solicitado: ${i.qtd_solicitada}`];
+            if (jaAprovada && qtdAprov !== null && qtdAprov !== undefined) {
+                partesQtd.push(`Aprovado: ${qtdAprov}`);
+            }
+            if (jaEnviada && qtdEnv !== null && qtdEnv !== undefined) {
+                partesQtd.push(`Enviado: ${qtdEnv}`);
+            }
+
+            const ladoDireito = modoReceber
+                ? `<input type="number" class="m-input inp-qtd-rec" data-item-id="${i.id}" value="${qtdPadraoRec}" min="0" style="width:72px; text-align:center; padding:6px;">`
+                : (jaEnviada ? `<strong style="color:var(--cnx-blue); font-size:0.8rem; white-space:nowrap;">Rec: ${i.qtd_recebida ?? '-'}</strong>` : '');
+
             return `
                 <div class="m-lote-item">
-                    <div style="flex:1;">
+                    <div style="flex:1; min-width:0;">
                         <strong>${nome}</strong>
-                        <small>Solicitado: ${i.qtd_solicitada} | Enviado: ${qtdEnv}</small>
+                        <small>${partesQtd.join(' | ')}</small>
                     </div>
-                    ${modoReceber
-                        ? `<input type="number" class="m-input inp-qtd-rec" data-item-id="${i.id}" value="${qtdEnv}" min="0" style="width:72px; text-align:center; padding:6px;">`
-                        : `<strong style="color:var(--cnx-blue); font-size:0.8rem;">Rec: ${i.qtd_recebida ?? '-'}</strong>`}
+                    ${ladoDireito}
                 </div>
             `;
         }).join('');
 
+        const nomeDestino = req.almoxarifado_requisitante_snapshot || almoxMap[req.almoxarifado_requisitante_id] || '-';
+        const nomeOrigem = req.almoxarifado_abastecedor_snapshot || almoxMap[req.almoxarifado_abastecedor_id] || '-';
+
         document.getElementById('modal-det-body').innerHTML = `
             <div style="font-size:0.8rem; color:#475569; margin-bottom:12px; line-height:1.5;">
-                <div><strong>Status:</strong> ${req.status}</div>
-                <div><strong>Destino:</strong> ${almoxMap[req.almoxarifado_requisitante_id] || '-'}</div>
-                <div><strong>Origem:</strong> ${almoxMap[req.almoxarifado_abastecedor_id] || '-'}</div>
-                ${req.observacoes_solicitacao ? `<div><strong>Obs:</strong> ${req.observacoes_solicitacao}</div>` : ''}
+                <div><strong>Status:</strong> ${stReq}</div>
+                <div><strong>Destino:</strong> ${nomeDestino}</div>
+                <div><strong>Origem:</strong> ${nomeOrigem}</div>
+                ${req.observacoes_solicitacao ? `
+                    <div style="margin-top:6px;">
+                        <strong>Obs:</strong>
+                        <div class="m-obs-box">${formatarObsMobile(req.observacoes_solicitacao)}</div>
+                    </div>
+                ` : ''}
             </div>
             <div class="m-lote-list">${itensHtml}</div>
         `;

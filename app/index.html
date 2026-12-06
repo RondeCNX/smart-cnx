@@ -20,6 +20,36 @@
     <!-- CSS -->
     <link rel="stylesheet" href="../css/global.css">
     <link rel="stylesheet" href="css/mobile.css">
+
+    <style>
+        .scanner-box {
+            transition: box-shadow 0.25s ease, border-color 0.25s ease;
+        }
+        .scanner-box.scan-ok {
+            box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.75) !important;
+        }
+        .scanner-box.scan-warn {
+            box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.85) !important;
+        }
+        .m-toast.warning {
+            background: #92400e !important;
+            color: #fffbeb !important;
+        }
+        .m-obs-box {
+            margin-top: 4px;
+            padding: 8px 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            line-height: 1.45;
+            color: #334155;
+            white-space: pre-line;
+            max-height: 115px;
+            overflow-y: auto;
+            word-break: break-word;
+        }
+    </style>
 </head>
 <body class="m-bg-fundo">
     <div class="m-overlay-fundo"></div>
@@ -199,6 +229,7 @@
                         <option value="APROVADA">Aprovada</option>
                         <option value="ENVIADA">Enviada</option>
                         <option value="CONCLUIDA">Concluída</option>
+                        <option value="DIVERGENCIA">Divergência</option>
                         <option value="REPROVADA">Reprovada</option>
                     </select>
                     <button type="button" id="btn-nova-req-mobile" class="m-btn-circle-orange" title="Nova Requisição">
