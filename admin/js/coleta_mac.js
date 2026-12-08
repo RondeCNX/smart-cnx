@@ -529,15 +529,15 @@
 
             return `
                 <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.2s;" onmouseover="this.style.background='#fff7ed'" onmouseout="this.style.background='transparent'">
-                    <td style="padding: 0.6rem 0.5rem; font-size: 0.78rem; white-space: nowrap;">${dataFmt}</td>
-                    <td style="padding: 0.6rem 0.5rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${r.numero_os || '-'}">${r.numero_os || '-'}</td>
-                    <td style="padding: 0.6rem 0.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${r.almoxarifadoDesc}">${r.almoxarifadoDesc}</td>
-                    <td style="padding: 0.6rem 0.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${r.almoxarifadoDestinoDesc}">${r.almoxarifadoDestinoDesc}</td>
-                    <td style="padding: 0.6rem 0.5rem; font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help;" title="${r.produtoDesc}">${r.produtoDesc}</td>
-                    <td style="padding: 0.6rem 0.5rem; font-weight:800; color:var(--cnx-orange); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${r.mac || '-'}">${r.mac || '-'}</td>
-                    <td style="padding: 0.6rem 0.5rem; font-size: 0.78rem; color:#64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${r.numero_serie || '-'}">${r.numero_serie || '-'}</td>
-                    <td style="padding: 0.6rem 0.5rem; text-align: center;">${getStatusBadge(r.status)}</td>
-                    <td style="padding: 0.6rem 0.5rem; text-align: center; display: flex; justify-content: center; gap: 6px;">${btnHtml}</td>
+                    <td style="padding: 0.6rem 0.4rem; font-size: 0.76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${dataFmt}">${dataFmt}</td>
+                    <td style="padding: 0.6rem 0.4rem; font-size: 0.76rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help;" title="${r.numero_os || '-'}">${r.numero_os || '-'}</td>
+                    <td style="padding: 0.6rem 0.4rem; font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help;" title="${r.almoxarifadoDesc}">${r.almoxarifadoDesc}</td>
+                    <td style="padding: 0.6rem 0.4rem; font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help;" title="${r.almoxarifadoDestinoDesc}">${r.almoxarifadoDestinoDesc}</td>
+                    <td style="padding: 0.6rem 0.4rem; font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help;" title="${r.produtoDesc}">${r.produtoDesc}</td>
+                    <td style="padding: 0.6rem 0.4rem; font-size: 0.76rem; font-weight:800; color:var(--cnx-orange); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help;" title="${r.mac || '-'}">${r.mac || '-'}</td>
+                    <td style="padding: 0.6rem 0.4rem; font-size: 0.76rem; color:#64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: help;" title="${r.numero_serie || '-'}">${r.numero_serie || '-'}</td>
+                    <td style="padding: 0.6rem 0.4rem; text-align: center; white-space: nowrap;">${getStatusBadge(r.status)}</td>
+                    <td style="padding: 0.6rem 0.4rem; text-align: center;"><div style="display: flex; justify-content: center; gap: 4px;">${btnHtml}</div></td>
                 </tr>
             `;
         }, {

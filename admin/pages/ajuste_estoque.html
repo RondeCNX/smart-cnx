@@ -53,18 +53,18 @@
     </div>
 
     <!-- Tabela Principal -->
-    <div class="table-scroll-wrapper" style="max-height: calc(100vh - 350px); overflow-y: auto;">
-        <table class="data-table">
+    <div class="table-scroll-wrapper" style="max-height: calc(100vh - 350px); overflow-y: auto; overflow-x: hidden;">
+        <table class="data-table" style="width: 100%; table-layout: fixed;">
             <thead>
                 <tr>
-                    <th class="sort-col" data-col="data_ajuste" style="width: 90px; padding: 0.8rem; background: var(--cnx-blue); color: white;"><div>Data <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
-                    <th class="sort-col" data-col="id_entrada_erp" style="width: 120px; padding: 0.8rem; background: var(--cnx-blue); color: white;"><div>ID Entrada IXC <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
-                    <th class="sort-col" data-col="id_inventario_erp" style="width: 120px; padding: 0.8rem; background: var(--cnx-blue); color: white;"><div>ID Inventário IXC <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
-                    <th class="sort-col" data-col="almoxarifadoDesc" style="padding: 0.8rem; background: var(--cnx-blue); color: white;"><div>Almox. Origem <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
-                    <th class="sort-col" data-col="almoxarifadoDestinoDesc" style="padding: 0.8rem; background: var(--cnx-blue); color: white;"><div>Almox. Destino <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
-                    <th style="padding: 0.8rem; background: var(--cnx-blue); color: white; text-align: center; width: 90px;">Qtd. Equip.</th>
-                    <th class="sort-col" data-col="supervisorNome" style="padding: 0.8rem; background: var(--cnx-blue); color: white;"><div>Supervisor <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
-                    <th style="text-align: center; width: 100px; padding: 0.8rem; background: var(--cnx-blue); color: white;">Ações</th>
+                    <th class="sort-col" data-col="data_ajuste" style="width: 8%; padding: 0.75rem 0.45rem; background: var(--cnx-blue); color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><div>Data <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
+                    <th class="sort-col" data-col="id_entrada_erp" style="width: 11%; padding: 0.75rem 0.45rem; background: var(--cnx-blue); color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><div>ID Entrada <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
+                    <th class="sort-col" data-col="id_inventario_erp" style="width: 11%; padding: 0.75rem 0.45rem; background: var(--cnx-blue); color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><div>ID Inventário <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
+                    <th class="sort-col" data-col="almoxarifadoDesc" style="width: 19%; padding: 0.75rem 0.45rem; background: var(--cnx-blue); color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><div>Almox. Origem <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
+                    <th class="sort-col" data-col="almoxarifadoDestinoDesc" style="width: 19%; padding: 0.75rem 0.45rem; background: var(--cnx-blue); color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><div>Almox. Destino <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
+                    <th style="width: 7%; padding: 0.75rem 0.45rem; background: var(--cnx-blue); color: white; text-align: center; white-space: nowrap;">Qtd.</th>
+                    <th class="sort-col" data-col="supervisorNome" style="width: 15%; padding: 0.75rem 0.45rem; background: var(--cnx-blue); color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><div>Supervisor <i data-lucide="chevron-down" style="width:12px; opacity:0.3;"></i></div></th>
+                    <th style="width: 10%; text-align: center; padding: 0.75rem 0.45rem; background: var(--cnx-blue); color: white; white-space: nowrap;">Ações</th>
                 </tr>
             </thead>
             <tbody id="tbody-ajustes">

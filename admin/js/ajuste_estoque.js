@@ -343,14 +343,14 @@
 
             return `
                 <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.2s;" onmouseover="this.style.background='#fff7ed'" onmouseout="this.style.background='transparent'">
-                    <td style="padding: 0.6rem 1rem; font-size: 0.8rem;">${dataFmt}</td>
-                    <td style="padding: 0.6rem 1rem; font-weight: 800; color: var(--cnx-orange);">${r.id_entrada_erp}</td>
-                    <td style="padding: 0.6rem 1rem; font-weight: 800; color: #ef4444;">${r.id_inventario_erp}</td>
-                    <td style="padding: 0.6rem 1rem;" title="${r.almoxarifadoDesc}">${r.almoxarifadoDesc}</td>
-                    <td style="padding: 0.6rem 1rem;" title="${r.almoxarifadoDestinoDesc}">${r.almoxarifadoDestinoDesc}</td>
-                    <td style="padding: 0.6rem 1rem; font-weight: 700; text-align: center;">${r.qtdEquips}</td>
-                    <td style="padding: 0.6rem 1rem; font-size: 0.8rem;">${r.supervisorNome}</td>
-                    <td style="padding: 0.6rem 1rem; text-align: center; display: flex; justify-content: center; gap: 8px;">${btnHtml}</td>
+                    <td style="padding: 0.6rem 0.45rem; font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${dataFmt}">${dataFmt}</td>
+                    <td style="padding: 0.6rem 0.45rem; font-weight: 800; color: var(--cnx-orange); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${r.id_entrada_erp || '-'}">${r.id_entrada_erp || '-'}</td>
+                    <td style="padding: 0.6rem 0.45rem; font-weight: 800; color: #ef4444; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${r.id_inventario_erp || '-'}">${r.id_inventario_erp || '-'}</td>
+                    <td style="padding: 0.6rem 0.45rem; font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help;" title="${r.almoxarifadoDesc}">${r.almoxarifadoDesc}</td>
+                    <td style="padding: 0.6rem 0.45rem; font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help;" title="${r.almoxarifadoDestinoDesc}">${r.almoxarifadoDestinoDesc}</td>
+                    <td style="padding: 0.6rem 0.45rem; font-weight: 700; text-align: center; white-space: nowrap;">${r.qtdEquips}</td>
+                    <td style="padding: 0.6rem 0.45rem; font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help;" title="${r.supervisorNome}">${r.supervisorNome}</td>
+                    <td style="padding: 0.6rem 0.45rem; text-align: center;"><div style="display: flex; justify-content: center; gap: 5px;">${btnHtml}</div></td>
                 </tr>
             `;
         }, {
