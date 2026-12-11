@@ -78,6 +78,143 @@ function aplicarPermissoesMenu() {
     });
 }
 
+// ================= LOADER DINÂMICO GLOBAL CNX (SUBSTITUI TODOS OS loader-2) =================
+(function setupCnxLoaderGlobal() {
+    if (!document.getElementById('style-cnx-loader-global')) {
+        const style = document.createElement('style');
+        style.id = 'style-cnx-loader-global';
+        style.textContent = `
+            .cnx-loader-dinamico {
+                position: relative;
+                width: 38px;
+                height: 38px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin: 0 auto;
+                flex-shrink: 0;
+            }
+            .cnx-loader-dinamico .ring-ext {
+                position: absolute;
+                inset: 0;
+                border-radius: 50%;
+                border: 3px solid transparent;
+                border-top-color: var(--cnx-blue);
+                border-right-color: var(--cnx-blue);
+                animation: cnxSpinCW 0.9s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+            }
+            .cnx-loader-dinamico .ring-int {
+                position: absolute;
+                inset: 6px;
+                border-radius: 50%;
+                border: 3px solid transparent;
+                border-bottom-color: var(--cnx-orange);
+                border-left-color: var(--cnx-orange);
+                animation: cnxSpinCCW 0.75s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+            }
+            .cnx-loader-dinamico .core-dot {
+                width: 7px;
+                height: 7px;
+                border-radius: 50%;
+                background: var(--cnx-orange);
+                animation: cnxPulseCore 1.1s ease-in-out infinite;
+            }
+            /* Versão compacta para botões e textos inline */
+            .cnx-loader-dinamico.sm {
+                width: 16px;
+                height: 16px;
+                display: inline-flex;
+                margin: 0;
+                vertical-align: middle;
+            }
+            .cnx-loader-dinamico.sm .ring-ext {
+                border-width: 2px;
+                border-top-color: currentColor;
+                border-right-color: currentColor;
+            }
+            .cnx-loader-dinamico.sm .ring-int {
+                inset: 3px;
+                border-width: 2px;
+            }
+            .cnx-loader-dinamico.sm .core-dot {
+                width: 3px;
+                height: 3px;
+            }
+            /* Versão grande para modais e histórico */
+            .cnx-loader-dinamico.lg {
+                width: 48px;
+                height: 48px;
+            }
+            .cnx-loader-dinamico.lg .ring-ext {
+                border-width: 3.5px;
+            }
+            .cnx-loader-dinamico.lg .ring-int {
+                inset: 8px;
+                border-width: 3.5px;
+            }
+            .cnx-loader-dinamico.lg .core-dot {
+                width: 9px;
+                height: 9px;
+            }
+            @keyframes cnxSpinCW {
+                to { transform: rotate(360deg); }
+            }
+            @keyframes cnxSpinCCW {
+                to { transform: rotate(-360deg); }
+            }
+            @keyframes cnxPulseCore {
+                0%, 100% { transform: scale(0.75); opacity: 0.55; }
+                50% { transform: scale(1.25); opacity: 1; }
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function substituirLoadersLucide() {
+        document.querySelectorAll('i[data-lucide="loader-2"]').forEach(el => {
+            const emBotao = Boolean(el.closest('button'));
+            const widthInline = parseInt(el.style.width || '0', 10);
+
+            let sizeClass = '';
+            if (emBotao || (widthInline > 0 && widthInline <= 20)) {
+                sizeClass = 'sm';
+            } else if (widthInline >= 40) {
+                sizeClass = 'lg';
+            }
+
+            // Garante centralização da célula quando o loader está em uma tabela
+            const tdPai = !emBotao ? el.closest('td') : null;
+            if (tdPai) {
+                tdPai.style.setProperty('text-align', 'center', 'important');
+            }
+
+            const wrapper = document.createElement('span');
+            wrapper.className = `cnx-loader-dinamico ${sizeClass}`.trim();
+            wrapper.setAttribute('aria-hidden', 'true');
+            wrapper.innerHTML = `
+                <span class="ring-ext"></span>
+                <span class="ring-int"></span>
+                <span class="core-dot"></span>
+            `;
+            el.replaceWith(wrapper);
+        });
+    }
+
+    if (window.lucide && typeof window.lucide.createIcons === 'function' && !window.lucide._cnxLoaderWrapped) {
+        const originalCreateIcons = window.lucide.createIcons.bind(window.lucide);
+        window.lucide.createIcons = function(...args) {
+            substituirLoadersLucide();
+            return originalCreateIcons(...args);
+        };
+        window.lucide._cnxLoaderWrapped = true;
+    }
+
+    // Utilitário opcional caso queira injetar diretamente no futuro
+    window.getCnxLoader = function(tamanho = '') {
+        return `<span class="cnx-loader-dinamico ${tamanho}" aria-hidden="true"><span class="ring-ext"></span><span class="ring-int"></span><span class="core-dot"></span></span>`;
+    };
+})();
+
 document.addEventListener('DOMContentLoaded', async () => {
     lucide.createIcons();
     try {
@@ -238,7 +375,7 @@ function atualizarLabelFiltro() {
 }
 
 // ================= PAINEL DE PENDÊNCIAS NA TELA INICIAL =================
-async function carregarPainelPendenciasHome() {
+async function carregarPainelPendenciasHome(exibirLoading = false) {
     const welcome = document.getElementById('dashboard-welcome');
     if (!welcome || !window.db) return;
 
@@ -251,32 +388,79 @@ async function carregarPainelPendenciasHome() {
         return;
     }
 
-    // Injeta regras de layout (colunas paralelas, scroll acima de 3 itens e loading) uma única vez
+    // Injeta regras de layout: ancorado entre cabeçalho e rodapé, compacto para exibir 3 + 3 itens sem scroll externo
     if (!document.getElementById('style-painel-pendencias-opt')) {
         const style = document.createElement('style');
         style.id = 'style-painel-pendencias-opt';
         style.textContent = `
+            #painel-pendencias-home {
+                position: absolute !important;
+                top: 14px !important;
+                left: 20px !important;
+                bottom: auto !important;
+                transform: none !important;
+                height: auto !important;
+                max-height: min(520px, calc(100% - 28px)) !important;
+                transition: width 0.25s ease;
+            }
+            #painel-pendencias-home.visivel {
+                display: flex !important;
+                flex-direction: column;
+            }
             #painel-pendencias-home.multi-col {
                 width: 630px !important;
-                max-width: calc(100vw - 40px) !important;
+                max-width: calc(100% - 40px) !important;
+            }
+            #painel-pendencias-home .painel-pend-topo {
+                flex-shrink: 0;
+                padding: 9px 12px !important;
             }
             #painel-pendencias-grid {
                 display: flex;
                 gap: 12px;
                 align-items: flex-start;
                 width: 100%;
+                padding: 10px 12px !important;
+                flex: 0 1 auto;
+                min-height: 0;
+                overflow-y: auto;
+                box-sizing: border-box;
             }
             .painel-pend-col {
                 flex: 1;
                 min-width: 0;
                 display: flex;
                 flex-direction: column;
-                gap: 12px;
+                gap: 10px;
+            }
+            #painel-pendencias-home .painel-pend-secao {
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            #painel-pendencias-home .painel-pend-sub {
+                font-size: 0.72rem !important;
+                margin-bottom: 6px !important;
             }
             #painel-pendencias-home .painel-pend-lista {
-                max-height: 178px;
+                max-height: 152px !important;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
                 overflow-y: auto;
                 padding-right: 2px;
+            }
+            #painel-pendencias-home .painel-pend-item {
+                padding: 6px 9px !important;
+                margin: 0 !important;
+            }
+            #painel-pendencias-home .painel-pend-item-topo {
+                font-size: 0.74rem !important;
+                line-height: 1.25 !important;
+            }
+            #painel-pendencias-home .painel-pend-item-sub {
+                font-size: 0.67rem !important;
+                margin-top: 2px !important;
+                line-height: 1.2 !important;
             }
             .painel-pend-badge.vermelho {
                 background: #fee2e2;
@@ -284,20 +468,61 @@ async function carregarPainelPendenciasHome() {
             }
             .painel-pend-loading {
                 width: 100%;
-                padding: 26px 12px;
+                min-height: 160px;
+                padding: 24px 12px;
                 display: flex;
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
-                gap: 8px;
+                gap: 12px;
                 color: #64748b;
                 font-size: 0.78rem;
                 font-weight: 700;
+                box-sizing: border-box;
             }
-            .painel-pend-loading svg {
-                width: 22px;
-                height: 22px;
-                color: var(--cnx-orange);
+            /* Loader Dinâmico CNX */
+            .cnx-loader-dinamico {
+                position: relative;
+                width: 42px;
+                height: 42px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .cnx-loader-dinamico .ring-ext {
+                position: absolute;
+                inset: 0;
+                border-radius: 50%;
+                border: 3px solid transparent;
+                border-top-color: var(--cnx-blue);
+                border-right-color: var(--cnx-blue);
+                animation: cnxSpinCW 0.9s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+            }
+            .cnx-loader-dinamico .ring-int {
+                position: absolute;
+                inset: 7px;
+                border-radius: 50%;
+                border: 3px solid transparent;
+                border-bottom-color: var(--cnx-orange);
+                border-left-color: var(--cnx-orange);
+                animation: cnxSpinCCW 0.75s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+            }
+            .cnx-loader-dinamico .core-dot {
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: var(--cnx-orange);
+                animation: cnxPulseCore 1.1s ease-in-out infinite;
+            }
+            @keyframes cnxSpinCW {
+                to { transform: rotate(360deg); }
+            }
+            @keyframes cnxSpinCCW {
+                to { transform: rotate(-360deg); }
+            }
+            @keyframes cnxPulseCore {
+                0%, 100% { transform: scale(0.75); opacity: 0.55; }
+                50% { transform: scale(1.25); opacity: 1; }
             }
         `;
         document.head.appendChild(style);
@@ -323,7 +548,7 @@ async function carregarPainelPendenciasHome() {
 
         painel.querySelector('#btn-refresh-pendencias-home')?.addEventListener('click', (e) => {
             e.stopPropagation();
-            carregarPainelPendenciasHome();
+            carregarPainelPendenciasHome(true);
         });
 
         painel.addEventListener('click', (e) => {
@@ -349,25 +574,28 @@ async function carregarPainelPendenciasHome() {
     const btnRefresh = painel.querySelector('#btn-refresh-pendencias-home');
     const iconRefresh = btnRefresh?.querySelector('.refresh-icon');
 
-    // Exibe animação de carregamento (tanto na abertura quanto ao atualizar)
-    if (idAtual === 'dashboard') {
-        painel.classList.remove('multi-col');
+    // Só exibe o loader em atualização explícita (botão refresh ou filtro com painel já aberto)
+    if (exibirLoading && idAtual === 'dashboard') {
         painel.classList.add('visivel');
         if (btnRefresh) btnRefresh.disabled = true;
         if (iconRefresh) iconRefresh.classList.add('lucide-spin');
         gridEl.innerHTML = `
             <div class="painel-pend-loading">
-                <i data-lucide="loader-2" class="lucide-spin"></i>
+                <div class="cnx-loader-dinamico" aria-hidden="true">
+                    <span class="ring-ext"></span>
+                    <span class="ring-int"></span>
+                    <span class="core-dot"></span>
+                </div>
                 <span>Carregando pendências...</span>
             </div>
         `;
-        if (window.lucide) lucide.createIcons();
     }
 
     try {
         const { data: { session } } = await window.db.auth.getSession();
         if (!session) {
-            painel.classList.remove('visivel');
+            painel.classList.remove('visivel', 'multi-col');
+            gridEl.innerHTML = '';
             return;
         }
 
@@ -390,7 +618,7 @@ async function carregarPainelPendenciasHome() {
         const filtroRestrito = !isGestor || temSelecaoRodape;
         const categorias = [];
 
-        // ================= 1. AJUSTES MAC PENDENTES (MESMA REGRA: ORIGEM + DESTINO) =================
+        // ================= 1. AJUSTES MAC PENDENTES (EXIBE ORIGEM + DESTINO NO HINT) =================
         if (podeAjusteMac && (!filtroRestrito || almoxIds.length > 0)) {
             let qMac = window.db
                 .from('coletas_mac')
@@ -444,8 +672,8 @@ async function carregarPainelPendenciasHome() {
 
                 const gruposMac = Object.values(mapaAlmoxMac).sort((a, b) =>
                     b.qtd - a.qtd ||
-                    a.descDestino.localeCompare(b.descDestino, 'pt-BR', { sensitivity: 'base' }) ||
-                    a.descOrigem.localeCompare(b.descOrigem, 'pt-BR', { sensitivity: 'base' })
+                    a.descOrigem.localeCompare(b.descOrigem, 'pt-BR', { sensitivity: 'base' }) ||
+                    a.descDestino.localeCompare(b.descDestino, 'pt-BR', { sensitivity: 'base' })
                 );
 
                 categorias.push({
@@ -454,11 +682,11 @@ async function carregarPainelPendenciasHome() {
                     total: listaMac.length,
                     htmlItens: gruposMac.map(g => {
                         const rotuloQtd = g.qtd === 1 ? '1 REGISTRO' : `${g.qtd} REGISTROS`;
-                        const hintTexto = `Coleta (Origem): ${g.descOrigem} | Destino: ${g.descDestino}`;
+                        const hintTexto = `Origem: ${g.descOrigem} | Destino: ${g.descDestino}`;
                         return `
                             <div class="painel-pend-item" data-abrir-modulo="ajuste_estoque" data-pair-key="${g.pairKey}" data-origem-id="${g.origemId}" data-destino-id="${g.destinoId}" title="${hintTexto}">
                                 <div class="painel-pend-item-topo">
-                                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:190px;">${g.descDestino}</span>
+                                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:190px;">${g.descOrigem}</span>
                                     <span style="color:#c2410c; flex-shrink:0;">${rotuloQtd}</span>
                                 </div>
                                 <div class="painel-pend-item-sub">Clique para abrir equipamentos do ajuste</div>
@@ -605,7 +833,8 @@ async function carregarPainelPendenciasHome() {
         }
 
         if (categorias.length === 0 || idAtual !== 'dashboard') {
-            painel.classList.remove('visivel');
+            painel.classList.remove('visivel', 'multi-col');
+            gridEl.innerHTML = '';
             return;
         }
 
@@ -636,7 +865,8 @@ async function carregarPainelPendenciasHome() {
         if (window.lucide) lucide.createIcons();
     } catch (err) {
         console.error('Erro ao carregar painel de pendências:', err);
-        painel.classList.remove('visivel');
+        painel.classList.remove('visivel', 'multi-col');
+        gridEl.innerHTML = '';
     } finally {
         if (btnRefresh) btnRefresh.disabled = false;
         if (iconRefresh) iconRefresh.classList.remove('lucide-spin');
@@ -644,7 +874,10 @@ async function carregarPainelPendenciasHome() {
 }
 
 document.addEventListener('filtroAlmoxarifadosAlterado', () => {
-    if (idAtual === 'dashboard') carregarPainelPendenciasHome();
+    if (idAtual === 'dashboard') {
+        const jaVisivel = document.getElementById('painel-pendencias-home')?.classList.contains('visivel');
+        carregarPainelPendenciasHome(Boolean(jaVisivel));
+    }
 });
 
 async function fazerLogout() {
@@ -656,8 +889,20 @@ async function fazerLogout() {
         'Cancelar'
     );
     if (!conf) return;
-    await window.db.auth.signOut();
-    window.location.replace('../index.html');
+
+    const overlay = window.exibirAnimacaoLogout('Encerrando sua sessão com segurança...');
+
+    try {
+        await Promise.all([
+            window.db.auth.signOut(),
+            new Promise(resolve => setTimeout(resolve, 950))
+        ]);
+    } finally {
+        if (overlay) overlay.classList.add('fade-out');
+        setTimeout(() => {
+            window.location.replace('../index.html');
+        }, 220);
+    }
 }
 
 // ================= UTILITÁRIO GLOBAL: POP-UPS E CONFIRMAÇÕES =================
@@ -1773,10 +2018,17 @@ window.restaurarJanela = function(rota) {
     async function encerrarSessaoPorInatividade() {
         fecharAvisoSessao();
         if (intervalChecagem) clearInterval(intervalChecagem);
+        const overlay = window.exibirAnimacaoLogout('Sessão expirada por inatividade...');
         try {
-            await window.db.auth.signOut();
+            await Promise.all([
+                window.db.auth.signOut(),
+                new Promise(resolve => setTimeout(resolve, 950))
+            ]);
         } finally {
-            window.location.replace('../index.html');
+            if (overlay) overlay.classList.add('fade-out');
+            setTimeout(() => {
+                window.location.replace('../index.html');
+            }, 220);
         }
     }
 
@@ -1950,4 +2202,133 @@ window.renderizarTabelaScroll = function(tbody, lista, renderRowFn, options = {}
     }
 
     renderizarProximoLote();
+};
+
+// ================= ANIMAÇÃO DE LOGOUT =================
+window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com segurança...') {
+    if (!document.getElementById('style-cnx-logout-anim')) {
+        const style = document.createElement('style');
+        style.id = 'style-cnx-logout-anim';
+        style.textContent = `
+            #cnx-logout-overlay {
+                position: fixed;
+                inset: 0;
+                z-index: 99999;
+                background: radial-gradient(circle at center, rgba(0, 43, 91, 0.92) 0%, rgba(2, 16, 36, 0.97) 100%);
+                backdrop-filter: blur(8px);
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                opacity: 0;
+                transition: opacity 0.28s ease;
+                user-select: none;
+            }
+            #cnx-logout-overlay.show {
+                opacity: 1;
+            }
+            #cnx-logout-overlay.fade-out {
+                opacity: 0;
+                transition: opacity 0.25s ease;
+            }
+            .cnx-logout-stage {
+                position: relative;
+                width: 96px;
+                height: 96px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin-bottom: 18px;
+                transform: scale(0.88);
+                transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            #cnx-logout-overlay.show .cnx-logout-stage {
+                transform: scale(1);
+            }
+            .cnx-logout-ring-ext {
+                position: absolute;
+                inset: 0;
+                border-radius: 50%;
+                border: 3px solid rgba(255, 255, 255, 0.08);
+                border-top-color: var(--cnx-orange);
+                border-right-color: var(--cnx-orange);
+                animation: cnxSpinCW 0.95s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+            }
+            .cnx-logout-ring-int {
+                position: absolute;
+                inset: 8px;
+                border-radius: 50%;
+                border: 2.5px solid rgba(255, 255, 255, 0.06);
+                border-bottom-color: #38bdf8;
+                border-left-color: #38bdf8;
+                animation: cnxSpinCCW 0.8s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+            }
+            .cnx-logout-logo {
+                width: 44px;
+                height: 44px;
+                object-fit: contain;
+                filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.35));
+                animation: cnxLogoutPulse 1.4s ease-in-out infinite;
+            }
+            .cnx-logout-title {
+                color: #ffffff;
+                font-size: 1.05rem;
+                font-weight: 800;
+                letter-spacing: 0.3px;
+                margin: 0 0 4px 0;
+            }
+            .cnx-logout-sub {
+                color: #cbd5e1;
+                font-size: 0.78rem;
+                font-weight: 500;
+                margin: 0 0 18px 0;
+            }
+            .cnx-logout-bar {
+                width: 180px;
+                height: 3px;
+                background: rgba(255, 255, 255, 0.12);
+                border-radius: 99px;
+                overflow: hidden;
+            }
+            .cnx-logout-bar-fill {
+                width: 0%;
+                height: 100%;
+                background: linear-gradient(90deg, var(--cnx-orange), #fb923c);
+                border-radius: 99px;
+                animation: cnxLogoutProgress 0.9s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+            }
+            @keyframes cnxLogoutPulse {
+                0%, 100% { transform: scale(0.95); opacity: 0.9; }
+                50% { transform: scale(1.04); opacity: 1; }
+            }
+            @keyframes cnxLogoutProgress {
+                from { width: 0%; }
+                to { width: 100%; }
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    const nomeCompleto = document.getElementById('layout-nome-usuario')?.innerText?.trim() || '';
+    const primeiroNome = nomeCompleto ? nomeCompleto.split(' ')[0] : '';
+    const saudacao = primeiroNome ? `Até logo, ${primeiroNome}!` : 'Até logo!';
+
+    document.getElementById('cnx-logout-overlay')?.remove();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'cnx-logout-overlay';
+    overlay.innerHTML = `
+        <div class="cnx-logout-stage">
+            <span class="cnx-logout-ring-ext"></span>
+            <span class="cnx-logout-ring-int"></span>
+            <img src="../assets/imagens/Logo.png" alt="CNX" class="cnx-logout-logo">
+        </div>
+        <h3 class="cnx-logout-title">${saudacao}</h3>
+        <p class="cnx-logout-sub">${subtitulo}</p>
+        <div class="cnx-logout-bar"><div class="cnx-logout-bar-fill"></div></div>
+    `;
+    document.body.appendChild(overlay);
+
+    requestAnimationFrame(() => overlay.classList.add('show'));
+    return overlay;
 };

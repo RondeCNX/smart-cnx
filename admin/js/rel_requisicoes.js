@@ -14,13 +14,16 @@
     const inputTexto = moduloContent.querySelector('#filtro-valor-texto');
     const chkExato = moduloContent.querySelector('#filtro-exato');
     const inputStatus = moduloContent.querySelector('#filtro-valor-status');
+    const wrapperDivergencia = moduloContent.querySelector('#wrapper-divergencia');
     const inputDivergencia = moduloContent.querySelector('#filtro-valor-divergencia');
+    const inputEscopoDivergencia = moduloContent.querySelector('#filtro-escopo-divergencia');
 
     const btnAddFiltro = moduloContent.querySelector('#btn-add-filtro');
     const btnAplicarFiltro = moduloContent.querySelector('#btn-aplicar-filtro');
     const btnLimparFiltros = moduloContent.querySelector('#btn-limpar-filtros');
     const btnRefresh = moduloContent.querySelector('#btn-refresh-rel-req');
     const btnsAgrupamento = moduloContent.querySelectorAll('.btn-agrupamento-rel-req');
+    const chksColunasSaldo = moduloContent.querySelectorAll('.chk-col-saldo-rel-req');
 
     // KPIs e Status
     const lblTotalReqs = moduloContent.querySelector('#lbl-total-reqs');
@@ -29,6 +32,7 @@
     const kpiItens = moduloContent.querySelector('#kpi-rel-req-itens');
     const kpiQtd = moduloContent.querySelector('#kpi-rel-req-qtd');
     const kpiDiv = moduloContent.querySelector('#kpi-rel-req-div');
+    const kpiDivDetalhe = moduloContent.querySelector('#kpi-rel-req-div-detalhe');
 
     // Modal Exportação
     const btnAbrirExport = moduloContent.querySelector('#btn-abrir-export-rel-req');
@@ -42,10 +46,40 @@
     let nomeUsuarioLogado = '';
     let isGestor = false;
     let meusAlmoxIds = [];
+    let produtosPorCodigo = {};
     let linhasBase = [];
     let linhasFiltradas = [];
     let filtrosAtivos = [];
     let agrupamentoAtual = 'nenhum'; // 'nenhum' | 'requisitante' | 'produto'
+
+    let colunasVisiveis = {
+        solicitada: true,
+        enviada: true,
+        recebida: true,
+        divergencia: true,
+        justificativa: true
+    };
+
+    // Restaura preferência salva das colunas de saldo
+    try {
+        const salvo = JSON.parse(localStorage.getItem('cnx_rel_req_colunas') || 'null');
+        if (salvo && typeof salvo === 'object') {
+            colunasVisiveis = { ...colunasVisiveis, ...salvo };
+        }
+    } catch {}
+
+    chksColunasSaldo.forEach(chk => {
+        const col = chk.dataset.col;
+        if (col && typeof colunasVisiveis[col] === 'boolean') {
+            chk.checked = colunasVisiveis[col];
+        }
+        chk.addEventListener('change', () => {
+            colunasVisiveis[col] = chk.checked;
+            try {
+                localStorage.setItem('cnx_rel_req_colunas', JSON.stringify(colunasVisiveis));
+            } catch {}
+        });
+    });
 
     const fmtCod = (cod) => {
         if (typeof window.fmtCod === 'function') return window.fmtCod(cod);
@@ -54,6 +88,10 @@
         return /^\d+$/.test(str) ? str.padStart(6, '0') : str;
     };
 
+    const normCod = (cod) => String(cod || '').trim().toUpperCase().replace(/^0+/, '') || '0';
+
+    const fmtDif = (n) => (n > 0 ? `+${n}` : String(n));
+
     const extrairNomeOrdenacao = (texto) => {
         const s = String(texto || '').trim();
         const idx = s.indexOf(' - ');
@@ -61,6 +99,43 @@
     };
 
     const cmpAlfa = (a, b) => extrairNomeOrdenacao(a).localeCompare(extrairNomeOrdenacao(b), 'pt-BR', { sensitivity: 'base', numeric: true });
+
+    // Extrai cortes, itens removidos e rejeições registrados em observacoes_solicitacao
+    function parseObservacoesRequisicao(obsRaw) {
+        const itensCortados = [];
+        const cortesParciais = {};
+        let motivoRejeicao = '';
+        const outrasLinhas = [];
+
+        if (!obsRaw) return { itensCortados, cortesParciais, motivoRejeicao, obsGeral: '' };
+
+        const normalizado = String(obsRaw)
+            .replace(/\s+(?=\[(?:ITEM CORTADO|CORTE EM|REJEITADO))/gi, '\n')
+            .trim();
+
+        normalizado.split(/\r?\n/).map(s => s.trim()).filter(Boolean).forEach(linha => {
+            let m = linha.match(/^\[ITEM CORTADO\s*-\s*([^\]]+)\]\s*:\s*(.*)$/i);
+            if (m) {
+                itensCortados.push({ codigoRaw: m[1].trim(), codigoNorm: normCod(m[1]), motivo: m[2].trim() });
+                return;
+            }
+            m = linha.match(/^\[CORTE EM\s+([^\]]+)\]\s*:\s*(.*)$/i);
+            if (m) {
+                const key = normCod(m[1]);
+                if (!cortesParciais[key]) cortesParciais[key] = [];
+                cortesParciais[key].push(m[2].trim());
+                return;
+            }
+            m = linha.match(/^\[REJEITADO(?:\s+POR)?\]\s*:\s*(.*)$/i);
+            if (m) {
+                motivoRejeicao = m[1].trim();
+                return;
+            }
+            outrasLinhas.push(linha);
+        });
+
+        return { itensCortados, cortesParciais, motivoRejeicao, obsGeral: outrasLinhas.join(' | ') };
+    }
 
     function obterLinhasOrdenadas() {
         const lista = [...linhasFiltradas];
@@ -84,6 +159,16 @@
         if (agrupamentoAtual === 'requisitante') return 'Por Requisitante (A–Z)';
         if (agrupamentoAtual === 'produto') return 'Por Produto (A–Z)';
         return 'Sem Agrupamento';
+    }
+
+    function formatarTextoDivergencia(l, paraCsv = false) {
+        if (l.itemCortado) return 'CORTADO';
+        if (l.divSolicEnv && l.divEnvRec) {
+            return `S/E:${fmtDif(l.difSolicEnv)} | E/R:${fmtDif(l.difEnvRec)}`;
+        }
+        if (l.divSolicEnv) return fmtDif(l.difSolicEnv);
+        if (l.divEnvRec) return fmtDif(l.difEnvRec);
+        return paraCsv ? '0' : '-';
     }
 
     btnsAgrupamento.forEach(btn => {
@@ -130,9 +215,16 @@
                 btnAbrirExport.style.display = permissoesAcesso.export ? 'flex' : 'none';
             }
 
-            const { data: vincs } = await window.db.from('usuario_almoxarifados')
-                .select('almoxarifado_id').eq('usuario_id', usuarioLogadoId);
-            meusAlmoxIds = (vincs || []).map(v => v.almoxarifado_id);
+            const [resVincs, resProds] = await Promise.all([
+                window.db.from('usuario_almoxarifados').select('almoxarifado_id').eq('usuario_id', usuarioLogadoId),
+                window.db.from('produtos').select('id, codigo, descricao')
+            ]);
+
+            meusAlmoxIds = (resVincs.data || []).map(v => v.almoxarifado_id);
+            produtosPorCodigo = {};
+            (resProds.data || []).forEach(p => {
+                produtosPorCodigo[normCod(p.codigo)] = `${fmtCod(p.codigo)} - ${p.descricao}`;
+            });
 
             await carregarBase();
         } catch (e) {
@@ -143,7 +235,7 @@
     async function carregarBase() {
         let query = window.db.from('requisicoes')
             .select(`
-                id, codigo, criado_em, status, numero_pedido,
+                id, codigo, criado_em, status, numero_pedido, observacoes_solicitacao,
                 almoxarifado_requisitante_id, almoxarifado_abastecedor_id, usuario_solicitante_id,
                 almoxarifado_requisitante_snapshot, almoxarifado_abastecedor_snapshot,
                 requisitante:almoxarifados!almoxarifado_requisitante_id(codigo, descricao),
@@ -152,6 +244,9 @@
                 itens:requisicao_itens(
                     id, produto_id, produto_snapshot, qtd_solicitada, qtd_aprovada, qtd_enviada, qtd_recebida,
                     produtos(codigo, descricao)
+                ),
+                divergencias:requisicao_divergencias(
+                    id, produto_id, qtd_enviada, qtd_recebida, justificativa
                 )
             `)
             .order('codigo', { ascending: false });
@@ -182,17 +277,68 @@
             const origem = r.almoxarifado_abastecedor_snapshot || (r.abastecedor ? `${fmtCod(r.abastecedor.codigo)} - ${r.abastecedor.descricao}` : '-');
             const destino = r.almoxarifado_requisitante_snapshot || (r.requisitante ? `${fmtCod(r.requisitante.codigo)} - ${r.requisitante.descricao}` : '-');
             const solicitante = r.user_solic ? r.user_solic.nome_completo : '-';
-            const itens = r.itens && r.itens.length > 0 ? r.itens : [null];
+            const statusUpper = String(r.status || '').toUpperCase();
+            const parsedObs = parseObservacoesRequisicao(r.observacoes_solicitacao);
+
+            const divPorProdId = {};
+            (r.divergencias || []).forEach(d => {
+                if (d.produto_id && d.justificativa) {
+                    divPorProdId[String(d.produto_id)] = d.justificativa;
+                }
+            });
+
+            const itens = r.itens && r.itens.length > 0 ? r.itens : [];
+            const codigosNosItens = new Set();
 
             itens.forEach(item => {
-                const prodCod = item?.produtos?.codigo ? fmtCod(item.produtos.codigo) : '';
-                const prodDesc = item?.produtos?.descricao || '-';
+                let prodCod = item?.produtos?.codigo ? fmtCod(item.produtos.codigo) : '';
+                let prodDesc = item?.produtos?.descricao || '-';
+                if (item?.produto_snapshot) {
+                    const sep = item.produto_snapshot.indexOf(' - ');
+                    if (sep !== -1) {
+                        prodCod = item.produto_snapshot.slice(0, sep).trim();
+                        prodDesc = item.produto_snapshot.slice(sep + 3).trim();
+                    } else {
+                        prodDesc = item.produto_snapshot;
+                    }
+                }
                 const produtoCompleto = item?.produto_snapshot || (prodCod ? `${prodCod} - ${prodDesc}` : prodDesc);
-                const qtdSolic = item?.qtd_solicitada ?? 0;
-                const qtdEnv = item?.qtd_enviada ?? item?.qtd_aprovada ?? null;
-                const qtdRec = item?.qtd_recebida ?? null;
-                const temDivergencia = (qtdEnv !== null && qtdRec !== null && Number(qtdEnv) !== Number(qtdRec));
-                const dif = temDivergencia ? (Number(qtdRec) - Number(qtdEnv)) : 0;
+                const codNormalizado = prodCod ? normCod(prodCod) : '';
+                if (codNormalizado) codigosNosItens.add(codNormalizado);
+
+                const qtdSolic = Number(item?.qtd_solicitada ?? 0);
+                let qtdEnv = null;
+                if (statusUpper === 'REJEITADA') {
+                    qtdEnv = 0;
+                } else if (item?.qtd_enviada !== null && item?.qtd_enviada !== undefined) {
+                    qtdEnv = Number(item.qtd_enviada);
+                } else if (item?.qtd_aprovada !== null && item?.qtd_aprovada !== undefined) {
+                    qtdEnv = Number(item.qtd_aprovada);
+                }
+
+                const qtdRec = (item?.qtd_recebida !== null && item?.qtd_recebida !== undefined) ? Number(item.qtd_recebida) : null;
+
+                // Divergência Solicitado x Enviado (cortes na aprovação, envio parcial ou pedido rejeitado)
+                const divSolicEnv = (qtdEnv !== null && qtdEnv !== qtdSolic);
+                const difSolicEnv = divSolicEnv ? (qtdEnv - qtdSolic) : 0;
+
+                // Divergência Enviado x Recebido
+                const divEnvRec = (qtdEnv !== null && qtdRec !== null && qtdEnv !== qtdRec);
+                const difEnvRec = divEnvRec ? (qtdRec - qtdEnv) : 0;
+
+                const temDivergencia = divSolicEnv || divEnvRec;
+
+                // Monta justificativas específicas do item
+                const justParts = [];
+                if (codNormalizado && parsedObs.cortesParciais[codNormalizado]) {
+                    justParts.push(`Corte: ${parsedObs.cortesParciais[codNormalizado].join('; ')}`);
+                }
+                if (statusUpper === 'REJEITADA' && parsedObs.motivoRejeicao) {
+                    justParts.push(`Rejeitado: ${parsedObs.motivoRejeicao}`);
+                }
+                if (divEnvRec && item?.produto_id && divPorProdId[String(item.produto_id)]) {
+                    justParts.push(`Receb.: ${divPorProdId[String(item.produto_id)]}`);
+                }
 
                 linhasBase.push({
                     reqId: r.id,
@@ -206,11 +352,68 @@
                     qtdSolic,
                     qtdEnv,
                     qtdRec,
+                    itemCortado: false,
+                    divSolicEnv,
+                    difSolicEnv,
+                    divEnvRec,
+                    difEnvRec,
                     temDivergencia,
-                    dif,
+                    justificativa: justParts.join(' | '),
                     status: r.status
                 });
             });
+
+            // Inclui itens cortados integralmente durante a aprovação (registrados em [ITEM CORTADO - COD]: MOTIVO)
+            parsedObs.itensCortados.forEach(corte => {
+                if (codigosNosItens.has(corte.codigoNorm)) return;
+                const prodNome = produtosPorCodigo[corte.codigoNorm] || `${fmtCod(corte.codigoRaw)} - ITEM CORTADO`;
+                linhasBase.push({
+                    reqId: r.id,
+                    codigo: codigoFmt,
+                    dataIso,
+                    dataBr,
+                    solicitante,
+                    origem,
+                    destino,
+                    produto: prodNome,
+                    qtdSolic: 'CORT.',
+                    qtdEnv: 0,
+                    qtdRec: null,
+                    itemCortado: true,
+                    divSolicEnv: true,
+                    difSolicEnv: 0,
+                    divEnvRec: false,
+                    difEnvRec: 0,
+                    temDivergencia: true,
+                    justificativa: corte.motivo ? `Item cortado: ${corte.motivo}` : 'Item cortado na separação',
+                    status: r.status
+                });
+            });
+
+            // Fallback se uma requisição não tiver nenhum item nem corte registrado
+            if (itens.length === 0 && parsedObs.itensCortados.length === 0) {
+                linhasBase.push({
+                    reqId: r.id,
+                    codigo: codigoFmt,
+                    dataIso,
+                    dataBr,
+                    solicitante,
+                    origem,
+                    destino,
+                    produto: '-',
+                    qtdSolic: 0,
+                    qtdEnv: null,
+                    qtdRec: null,
+                    itemCortado: false,
+                    divSolicEnv: false,
+                    difSolicEnv: 0,
+                    divEnvRec: false,
+                    difEnvRec: 0,
+                    temDivergencia: false,
+                    justificativa: parsedObs.motivoRejeicao ? `Rejeitado: ${parsedObs.motivoRejeicao}` : '',
+                    status: r.status
+                });
+            }
         });
 
         aplicarFiltros();
@@ -225,13 +428,29 @@
         } else if (val === 'status') {
             inputStatus.style.display = 'block';
         } else if (val === 'divergencia') {
-            inputDivergencia.style.display = 'block';
+            wrapperDivergencia.style.display = 'flex';
+            atualizarVisibilidadeEscopoDiv();
+            adicionarFiltro();
         } else {
             wrapperTexto.style.display = 'flex';
             inputTexto.value = '';
             chkExato.checked = false;
             inputTexto.focus();
         }
+    });
+
+    function atualizarVisibilidadeEscopoDiv() {
+        if (!inputEscopoDivergencia) return;
+        inputEscopoDivergencia.style.display = inputDivergencia.value === 'SEM' ? 'none' : 'block';
+    }
+
+    inputDivergencia.addEventListener('change', () => {
+        atualizarVisibilidadeEscopoDiv();
+        if (comboCampo.value === 'divergencia') adicionarFiltro();
+    });
+
+    inputEscopoDivergencia?.addEventListener('change', () => {
+        if (comboCampo.value === 'divergencia') adicionarFiltro();
     });
 
     function adicionarFiltro() {
@@ -256,8 +475,12 @@
             labelValor = inputStatus.options[inputStatus.selectedIndex].text;
             exato = true;
         } else if (campo === 'divergencia') {
-            valor = inputDivergencia.value;
-            labelValor = inputDivergencia.options[inputDivergencia.selectedIndex].text;
+            const tipo = inputDivergencia.value;
+            const escopo = tipo === 'SEM' ? 'ITENS' : inputEscopoDivergencia.value;
+            const txtTipo = inputDivergencia.options[inputDivergencia.selectedIndex].text;
+            const txtEscopo = inputEscopoDivergencia.options[inputEscopoDivergencia.selectedIndex].text;
+            valor = { tipo, escopo };
+            labelValor = tipo === 'SEM' ? txtTipo : `${txtTipo} (${txtEscopo})`;
             exato = true;
             filtrosAtivos = filtrosAtivos.filter(f => f.campo !== 'divergencia');
         } else {
@@ -308,7 +531,7 @@
                     <button id="btn-toggle-filters-drop-rel-req" style="background: white; border: 1px solid #cbd5e1; padding: 2px 6px; border-radius: 4px; font-size: 0.65rem; font-weight: 700; color: var(--cnx-blue); cursor: pointer; display: flex; align-items: center; gap: 4px;">
                         +${extraCount} <i data-lucide="chevron-down" style="width:12px; height:12px;"></i>
                     </button>
-                    <div id="drop-filters-menu-rel-req" style="display: none; position: absolute; top: 100%; right: 0; margin-top: 4px; background: white; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); width: 300px; z-index: 50;">
+                    <div id="drop-filters-menu-rel-req" style="display: none; position: absolute; top: 100%; right: 0; margin-top: 4px; background: white; border: 1px solid #cbd5e1; border-radius: 6px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); width: 320px; z-index: 50;">
                         <div style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border-radius: 6px 6px 0 0;">
                             <strong style="color: var(--cnx-blue); font-size: 0.75rem;">Filtros Ativos</strong>
                             <button id="btn-close-filters-drop-rel-req" style="background:none; border:none; cursor:pointer; color:#64748b; display:flex;"><i data-lucide="x" style="width:14px; height:14px;"></i></button>
@@ -346,24 +569,52 @@
         }
     }
 
+    function linhaAtendeTipoDivergencia(l, tipo) {
+        if (tipo === 'SOLIC_ENV') return l.divSolicEnv;
+        if (tipo === 'ENV_REC') return l.divEnvRec;
+        if (tipo === 'QUALQUER') return l.divSolicEnv || l.divEnvRec;
+        if (tipo === 'SEM') return !l.divSolicEnv && !l.divEnvRec;
+        return true;
+    }
+
     function aplicarFiltros() {
-        linhasFiltradas = linhasBase.filter(l => {
-            return filtrosAtivos.every(f => {
+        const filtrosGerais = filtrosAtivos.filter(f => f.campo !== 'divergencia');
+        const filtroDiv = filtrosAtivos.find(f => f.campo === 'divergencia');
+
+        // 1. Aplica os filtros gerais (período, status, origem, destino, solicitante, produto)
+        let lista = linhasBase.filter(l => {
+            return filtrosGerais.every(f => {
                 if (f.campo === 'periodo') {
                     if (f.valor.ini && l.dataIso < f.valor.ini) return false;
                     if (f.valor.fim && l.dataIso > f.valor.fim) return false;
                     return true;
                 }
                 if (f.campo === 'status') return String(l.status) === f.valor;
-                if (f.campo === 'divergencia') return f.valor === 'COM' ? l.temDivergencia : !l.temDivergencia;
                 const v = String(l[f.campo] || '').toUpperCase();
                 return f.exato ? v === f.valor : v.includes(f.valor);
             });
         });
 
+        // 2. Aplica o filtro de divergência (por item ou por pedido inteiro)
+        if (filtroDiv) {
+            const { tipo, escopo } = filtroDiv.valor;
+            if (tipo === 'SEM' || escopo === 'ITENS') {
+                lista = lista.filter(l => linhaAtendeTipoDivergencia(l, tipo));
+            } else if (escopo === 'PEDIDOS') {
+                const reqIdsDivergentes = new Set(
+                    lista.filter(l => linhaAtendeTipoDivergencia(l, tipo)).map(l => l.reqId)
+                );
+                lista = lista.filter(l => reqIdsDivergentes.has(l.reqId));
+            }
+        }
+
+        linhasFiltradas = lista;
+
         const reqsUnicas = new Set(linhasFiltradas.map(l => l.reqId)).size;
         const somaEnv = linhasFiltradas.reduce((acc, l) => acc + (Number(l.qtdEnv) || 0), 0);
         const totalDiv = linhasFiltradas.filter(l => l.temDivergencia).length;
+        const totalDivSE = linhasFiltradas.filter(l => l.divSolicEnv).length;
+        const totalDivER = linhasFiltradas.filter(l => l.divEnvRec).length;
 
         lblTotalReqs.innerText = reqsUnicas;
         lblTotalItens.innerText = linhasFiltradas.length;
@@ -371,6 +622,72 @@
         kpiItens.innerText = linhasFiltradas.length;
         kpiQtd.innerText = somaEnv;
         kpiDiv.innerText = totalDiv;
+        if (kpiDivDetalhe) {
+            kpiDivDetalhe.innerText = `Solic.≠Env.: ${totalDivSE} | Env.≠Rec.: ${totalDivER}`;
+        }
+    }
+
+    // ================= CONFIGURAÇÃO DINÂMICA DE COLUNAS =================
+    function montarDefinicaoColunas() {
+        const cols = [
+            { key: 'codigo', labelPdf: 'Req', labelCsv: 'Req', pdfStyle: { cellWidth: 44 }, getPdf: l => l.codigo, getCsv: l => l.codigo },
+            { key: 'dataBr', labelPdf: 'Data', labelCsv: 'Data', pdfStyle: { cellWidth: 48 }, getPdf: l => l.dataBr, getCsv: l => l.dataBr },
+            { key: 'solicitante', labelPdf: 'Quem Pediu', labelCsv: 'Quem Pediu', getPdf: l => l.solicitante, getCsv: l => l.solicitante },
+            { key: 'origem', labelPdf: 'Origem', labelCsv: 'Origem', getPdf: l => l.origem, getCsv: l => l.origem },
+            { key: 'destino', labelPdf: 'Destino', labelCsv: 'Destino', getPdf: l => l.destino, getCsv: l => l.destino },
+            { key: 'produto', labelPdf: 'Produto', labelCsv: 'Produto', getPdf: l => l.produto, getCsv: l => l.produto }
+        ];
+
+        if (colunasVisiveis.solicitada) {
+            cols.push({
+                key: 'solicitada', labelPdf: 'Solic.', labelCsv: 'Qtd Solicitada',
+                pdfStyle: { cellWidth: 34, halign: 'center' },
+                getPdf: l => l.qtdSolic,
+                getCsv: l => l.qtdSolic
+            });
+        }
+        if (colunasVisiveis.enviada) {
+            cols.push({
+                key: 'enviada', labelPdf: 'Env.', labelCsv: 'Qtd Enviada',
+                pdfStyle: { cellWidth: 34, halign: 'center' },
+                getPdf: l => l.qtdEnv ?? '-',
+                getCsv: l => l.qtdEnv ?? ''
+            });
+        }
+        if (colunasVisiveis.recebida) {
+            cols.push({
+                key: 'recebida', labelPdf: 'Rec.', labelCsv: 'Qtd Recebida',
+                pdfStyle: { cellWidth: 34, halign: 'center' },
+                getPdf: l => l.qtdRec ?? '-',
+                getCsv: l => l.qtdRec ?? ''
+            });
+        }
+        if (colunasVisiveis.divergencia) {
+            cols.push({
+                key: 'divergencia', labelPdf: 'Div.', labelCsv: 'Divergencia',
+                pdfStyle: { cellWidth: 46, halign: 'center' },
+                getPdf: l => formatarTextoDivergencia(l, false),
+                getCsv: l => formatarTextoDivergencia(l, true)
+            });
+        }
+
+        cols.push({
+            key: 'status', labelPdf: 'Status', labelCsv: 'Status',
+            pdfStyle: { cellWidth: 58, halign: 'center' },
+            getPdf: l => l.status,
+            getCsv: l => l.status
+        });
+
+        if (colunasVisiveis.justificativa) {
+            cols.push({
+                key: 'justificativa', labelPdf: 'Justificativa / Motivo', labelCsv: 'Justificativa / Motivo',
+                pdfStyle: { cellWidth: 115 },
+                getPdf: l => l.justificativa || '-',
+                getCsv: l => l.justificativa || ''
+            });
+        }
+
+        return cols;
     }
 
     // ================= EXPORTAÇÕES =================
@@ -387,11 +704,11 @@
         }
 
         const linhasOrdenadas = obterLinhasOrdenadas();
-        const headers = ['Req', 'Data', 'Quem Pediu', 'Origem', 'Destino', 'Produto', 'Qtd Solicitada', 'Qtd Enviada', 'Qtd Recebida', 'Divergencia', 'Status'];
-        const rows = linhasOrdenadas.map(l => [
-            l.codigo, l.dataBr, l.solicitante, l.origem, l.destino, l.produto,
-            l.qtdSolic, l.qtdEnv ?? '', l.qtdRec ?? '', l.temDivergencia ? l.dif : '0', l.status
-        ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'));
+        const cols = montarDefinicaoColunas();
+        const headers = cols.map(c => c.labelCsv);
+        const rows = linhasOrdenadas.map(l =>
+            cols.map(c => `"${String(c.getCsv(l)).replace(/"/g, '""')}"`).join(';')
+        );
 
         const csv = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -433,7 +750,7 @@
         const doc = new jsPDF('l', 'pt', 'a4');
         const pageWidth = doc.internal.pageSize.getWidth();
         const pageHeight = doc.internal.pageSize.getHeight();
-        const margemEsq = 40;
+        const margemEsq = 32;
 
         try {
             const img = new Image();
@@ -442,30 +759,34 @@
             doc.addImage(img, 'PNG', margemEsq, 20, 42, 42);
         } catch (err) {
             doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(242, 101, 34);
-            doc.text('CNX', margemEsq, 45); doc.setTextColor(0, 43, 91); doc.text('TELECOM', 75, 45);
+            doc.text('CNX', margemEsq, 45); doc.setTextColor(0, 43, 91); doc.text('TELECOM', 67, 45);
         }
 
         doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(0, 43, 91);
-        doc.text('CNX TELECOM LTDA', 95, 34);
+        doc.text('CNX TELECOM LTDA', 87, 34);
         doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(100, 100, 100);
-        doc.text('Fone: (64) 3404-8181    Email: atendimento@cnx.net.br', 95, 46);
-        doc.text('RUA DIVINÓPOLIS - Itumbiara - GO - 75513-150', 95, 58);
+        doc.text('Fone: (64) 3404-8181    Email: atendimento@cnx.net.br', 87, 46);
+        doc.text('RUA DIVINÓPOLIS - Itumbiara - GO - 75513-150', 87, 58);
 
         doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(242, 101, 34);
         doc.text('RELATÓRIO DE REQUISIÇÕES DE MATERIAIS', pageWidth / 2, 85, { align: 'center' });
 
         const resumoFiltros = filtrosAtivos.length > 0
-            ? filtrosAtivos.map(f => `${f.labelCampo}: ${f.labelValor}`).join(' | ')
+            ? filtrosAtivos.map(f => `${f.labelCampo}: ${f.labelValor}`).join(' | ').replace(/≠/g, '<>')
             : 'Todos os registros';
         doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(70, 70, 70);
-        doc.text(`Filtros: ${resumoFiltros}`, margemEsq, 103, { maxWidth: pageWidth - 80 });
+        doc.text(`Filtros: ${resumoFiltros}`, margemEsq, 103, { maxWidth: pageWidth - 64 });
         doc.text(`Agrupamento: ${obterLabelAgrupamento()}  |  Requisições: ${kpiTotal.innerText}  |  Itens: ${kpiItens.innerText}  |  Qtd. Enviada: ${kpiQtd.innerText}  |  Divergências: ${kpiDiv.innerText}`, margemEsq, 116);
 
+        const cols = montarDefinicaoColunas();
+        const head = [cols.map(c => c.labelPdf)];
+        const columnStyles = {};
+        cols.forEach((c, idx) => {
+            if (c.pdfStyle) columnStyles[idx] = c.pdfStyle;
+        });
+
         const linhasOrdenadas = obterLinhasOrdenadas();
-        const montarLinhaTabela = (l) => [
-            l.codigo, l.dataBr, l.solicitante, l.origem, l.destino, l.produto,
-            l.qtdSolic, l.qtdEnv ?? '-', l.qtdRec ?? '-', l.temDivergencia ? (l.dif > 0 ? `+${l.dif}` : l.dif) : '-', l.status
-        ];
+        const montarLinhaTabela = (l) => cols.map(c => c.getPdf(l));
 
         let body = [];
 
@@ -486,13 +807,18 @@
 
             chavesOrdenadas.forEach(chave => {
                 const itensGrupo = gruposMap.get(chave);
-                const somaSolic = itensGrupo.reduce((acc, i) => acc + (Number(i.qtdSolic) || 0), 0);
+                const somaSolic = itensGrupo.reduce((acc, i) => acc + (typeof i.qtdSolic === 'number' ? i.qtdSolic : 0), 0);
                 const somaEnv = itensGrupo.reduce((acc, i) => acc + (Number(i.qtdEnv) || 0), 0);
                 const somaRec = itensGrupo.reduce((acc, i) => acc + (Number(i.qtdRec) || 0), 0);
 
+                const resumoSaldos = [`${itensGrupo.length} ${itensGrupo.length === 1 ? 'item' : 'itens'}`];
+                if (colunasVisiveis.solicitada) resumoSaldos.push(`Solic.: ${somaSolic}`);
+                if (colunasVisiveis.enviada) resumoSaldos.push(`Env.: ${somaEnv}`);
+                if (colunasVisiveis.recebida) resumoSaldos.push(`Rec.: ${somaRec}`);
+
                 body.push([{
-                    content: `${rotuloGrupo}: ${chave}   (${itensGrupo.length} ${itensGrupo.length === 1 ? 'item' : 'itens'}  |  Solic.: ${somaSolic}  |  Env.: ${somaEnv}  |  Rec.: ${somaRec})`,
-                    colSpan: 11,
+                    content: `${rotuloGrupo}: ${chave}   (${resumoSaldos.join('  |  ')})`,
+                    colSpan: cols.length,
                     styles: {
                         fillColor: [241, 245, 249],
                         textColor: [0, 43, 91],
@@ -510,25 +836,17 @@
 
         doc.autoTable({
             startY: 126,
-            head: [['Req', 'Data', 'Quem Pediu', 'Origem', 'Destino', 'Produto', 'Solic.', 'Env.', 'Rec.', 'Div.', 'Status']],
+            head,
             body,
             theme: 'grid',
-            styles: { fontSize: 7, cellPadding: 4 },
+            styles: { fontSize: 6.8, cellPadding: 3.5, overflow: 'linebreak' },
             headStyles: { fillColor: [0, 43, 91], textColor: [255, 255, 255], fontStyle: 'bold' },
-            columnStyles: {
-                0: { cellWidth: 46 },
-                1: { cellWidth: 50 },
-                6: { cellWidth: 34, halign: 'center' },
-                7: { cellWidth: 34, halign: 'center' },
-                8: { cellWidth: 34, halign: 'center' },
-                9: { cellWidth: 32, halign: 'center' },
-                10: { cellWidth: 62, halign: 'center' }
-            },
-            margin: { bottom: 35 },
+            columnStyles,
+            margin: { left: margemEsq, right: margemEsq, bottom: 35 },
             didDrawPage: (data) => {
                 doc.setFontSize(7); doc.setTextColor(150, 150, 150); doc.setFont('helvetica', 'normal');
                 doc.text(`Impresso em: ${horaAtual} por ${nomeUsuarioLogado}`, margemEsq, pageHeight - 15);
-                doc.text(`Página ${data.pageNumber}`, pageWidth - 40, pageHeight - 15, { align: 'right' });
+                doc.text(`Página ${data.pageNumber}`, pageWidth - margemEsq, pageHeight - 15, { align: 'right' });
             }
         });
 

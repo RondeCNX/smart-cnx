@@ -1295,7 +1295,7 @@
             
             doc.text(`Solicitante (Destino): ${r.requisitanteNome}`, margemEsq, 145);
             if (r.numero_pedido) {
-                doc.setFont("helvetica", "bold"); doc.text(`Pedido ERP: ${r.numero_pedido}`, margemDir, 145, { align: 'right' }); doc.setFont("helvetica", "normal");
+                doc.setFont("helvetica", "bold"); doc.text(`Pedido IXC: ${r.numero_pedido}`, margemDir, 145, { align: 'right' }); doc.setFont("helvetica", "normal");
             }
             
             doc.text(`Abastecedor (Origem): ${r.abastecedorNome}`, margemEsq, 160);

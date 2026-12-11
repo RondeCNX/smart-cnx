@@ -434,6 +434,14 @@
 
     moduloContent.addEventListener('click', async (e) => {
         const btnAcao = e.target.closest('.btn-acao');
+        const btnCopiar = e.target.closest('.btn-copiar-dado');
+        if (btnCopiar) {
+            e.stopPropagation();
+            copiarDadoAjuste(btnCopiar.dataset.label, btnCopiar.dataset.copy);
+            return;
+        }
+
+
         if (btnAcao) {
             const id = btnAcao.dataset.id;
             if (btnAcao.classList.contains('btn-ver')) {
@@ -835,10 +843,90 @@
         }
     }
 
+    // ================= CÓPIA RÁPIDA + TOAST =================
+    function mostrarToastCopia(rotulo, valor) {
+        const container = moduloContent.querySelector('#ajuste-toast-container');
+        if (!container) return;
+
+        const toast = document.createElement('div');
+        toast.style.cssText = `
+            pointer-events: auto;
+            background: #f0fdf4;
+            border: 1px solid #86efac;
+            border-left: 4px solid #16a34a;
+            border-radius: 6px;
+            padding: 8px 12px;
+            box-shadow: 0 10px 20px -5px rgba(0,0,0,0.18);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.75rem;
+            color: #166534;
+            transition: opacity 0.25s, transform 0.25s;
+        `;
+
+        toast.innerHTML = `
+            <i data-lucide="check-circle-2" style="width: 15px; height: 15px; color: #16a34a; flex-shrink: 0;"></i>
+            <div style="flex: 1; line-height: 1.3;">
+                <div style="font-weight: 800;">${rotulo} copiado!</div>
+                <div style="font-family: monospace; font-size: 0.72rem; color: #15803d;">${valor}</div>
+            </div>
+        `;
+
+        container.appendChild(toast);
+        lucide.createIcons();
+
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateX(12px)';
+            setTimeout(() => toast.remove(), 250);
+        }, 2200);
+    }
+
+    async function copiarDadoAjuste(rotulo, valor) {
+        if (!valor || valor === '-') return;
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(valor);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = valor;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+            mostrarToastCopia(rotulo, valor);
+        } catch (err) {
+            console.error('Erro ao copiar:', err);
+        }
+    }
+
     function renderizarGridMacs(editavel, jaSalvos = false) {
+        const criarBtnCopiar = (label, valor) => {
+            if (!valor || valor === '-') return '';
+            const valEsc = String(valor).replace(/"/g, '&quot;');
+            return `<button type="button" class="btn-copiar-dado" data-label="${label}" data-copy="${valEsc}" title="Copiar ${label}" style="background:none; border:none; padding:1px; color:#94a3b8; cursor:pointer; display:inline-flex; align-items:center; transition:color 0.15s;" onmouseover="this.style.color='var(--cnx-blue)'" onmouseout="this.style.color='#94a3b8'"><i data-lucide="copy" style="width:12px; height:12px;"></i></button>`;
+        };
+
         tbodyMacs.innerHTML = macsDisponiveis.map(m => {
             const pDesc = m.produto_snapshot || (m.produto ? `${window.fmtCod(m.produto.codigo)} - ${m.produto.descricao}` : '-');
-            const mDesc = `<div style="font-weight:800; color:var(--cnx-orange); white-space:nowrap;">${m.mac}</div><div style="font-size:0.7rem; color:#64748b; white-space:nowrap;">SN: ${m.numero_serie || '-'}</div>`;
+            const macVal = m.mac || '';
+            const snVal = m.numero_serie || '';
+
+            const mDesc = `
+                <div style="display:flex; align-items:center; gap:5px; font-weight:800; color:var(--cnx-orange); white-space:nowrap;">
+                    <span>${macVal || '-'}</span>
+                    ${criarBtnCopiar('MAC', macVal)}
+                </div>
+                <div style="display:flex; align-items:center; gap:5px; font-size:0.7rem; color:#64748b; white-space:nowrap; margin-top:2px;">
+                    <span>SN: ${snVal || '-'}</span>
+                    ${criarBtnCopiar('Nº de Série', snVal)}
+                </div>
+            `;
+
             const origDesc = m.almoxarifado_origem_snapshot || (m.almoxarifado_origem
                 ? `${window.fmtCod(m.almoxarifado_origem.codigo)} - ${m.almoxarifado_origem.descricao}`
                 : '-');

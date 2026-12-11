@@ -46,11 +46,19 @@
                 <option value="REJEITADA">REJEITADA</option>
             </select>
 
-            <!-- Divergências -->
-            <select id="filtro-valor-divergencia" class="filter-input filtro-input-dinamico" style="display: none; cursor: pointer;">
-                <option value="COM">APENAS COM DIVERGÊNCIA</option>
-                <option value="SEM">SEM DIVERGÊNCIA</option>
-            </select>
+            <!-- Divergências (Combinação de Saldos + Escopo) -->
+            <div class="filtro-input-dinamico" id="wrapper-divergencia" style="display: none; align-items: center; gap: 6px; flex: 1;">
+                <select id="filtro-valor-divergencia" class="filter-input" style="flex: 1.4; cursor: pointer;">
+                    <option value="QUALQUER">QUALQUER DIVERGÊNCIA (SOLIC.≠ENV. OU ENV.≠REC.)</option>
+                    <option value="SOLIC_ENV">SOLICITADO ≠ ENVIADO (CORTES / NÃO ENTREGUE)</option>
+                    <option value="ENV_REC">ENVIADO ≠ RECEBIDO (DIV. RECEBIMENTO)</option>
+                    <option value="SEM">SEM DIVERGÊNCIA</option>
+                </select>
+                <select id="filtro-escopo-divergencia" class="filter-input" style="flex: 0.8; cursor: pointer;" title="Exibir apenas os itens divergentes ou todos os itens dos pedidos com divergência">
+                    <option value="ITENS">SOMENTE ITENS</option>
+                    <option value="PEDIDOS">PEDIDOS INTEIROS</option>
+                </select>
+            </div>
         </div>
 
         <div style="display: flex; gap: 8px;">
@@ -77,48 +85,82 @@
 
     <!-- Painel de Resumo (KPIs) -->
     <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-top: 1.25rem;">
-        <div style="background: white; border: 1px solid #e2e8f0; border-left: 4px solid var(--cnx-blue); border-radius: 8px; padding: 1.25rem;">
+        <div style="background: white; border: 1px solid #e2e8f0; border-left: 4px solid var(--cnx-blue); border-radius: 8px; padding: 1.15rem 1.25rem;">
             <div style="font-size: 0.7rem; font-weight: 800; color: #64748b; text-transform: uppercase;">Requisições Encontradas</div>
             <div id="kpi-rel-req-total" style="font-size: 1.8rem; font-weight: 800; color: var(--cnx-blue); margin-top: 6px;">0</div>
         </div>
-        <div style="background: white; border: 1px solid #e2e8f0; border-left: 4px solid var(--cnx-orange); border-radius: 8px; padding: 1.25rem;">
+        <div style="background: white; border: 1px solid #e2e8f0; border-left: 4px solid var(--cnx-orange); border-radius: 8px; padding: 1.15rem 1.25rem;">
             <div style="font-size: 0.7rem; font-weight: 800; color: #64748b; text-transform: uppercase;">Itens (Linhas)</div>
             <div id="kpi-rel-req-itens" style="font-size: 1.8rem; font-weight: 800; color: var(--cnx-orange); margin-top: 6px;">0</div>
         </div>
-        <div style="background: white; border: 1px solid #e2e8f0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 1.25rem;">
+        <div style="background: white; border: 1px solid #e2e8f0; border-left: 4px solid #16a34a; border-radius: 8px; padding: 1.15rem 1.25rem;">
             <div style="font-size: 0.7rem; font-weight: 800; color: #64748b; text-transform: uppercase;">Qtd. Total Enviada</div>
             <div id="kpi-rel-req-qtd" style="font-size: 1.8rem; font-weight: 800; color: #16a34a; margin-top: 6px;">0</div>
         </div>
-        <div style="background: white; border: 1px solid #e2e8f0; border-left: 4px solid #ef4444; border-radius: 8px; padding: 1.25rem;">
+        <div style="background: white; border: 1px solid #e2e8f0; border-left: 4px solid #ef4444; border-radius: 8px; padding: 1.15rem 1.25rem;">
             <div style="font-size: 0.7rem; font-weight: 800; color: #64748b; text-transform: uppercase;">Itens c/ Divergência</div>
             <div id="kpi-rel-req-div" style="font-size: 1.8rem; font-weight: 800; color: #ef4444; margin-top: 6px;">0</div>
+            <div id="kpi-rel-req-div-detalhe" style="font-size: 0.65rem; font-weight: 700; color: #64748b; margin-top: 2px;">Solic.≠Env.: 0 | Env.≠Rec.: 0</div>
         </div>
     </div>
 
-    <!-- Opções de Agrupamento e Ordenação -->
-    <div style="margin-top: 1rem; background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.85rem 1.25rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
-        <div style="display: flex; align-items: center; gap: 8px;">
-            <i data-lucide="layers" style="width: 16px; height: 16px; color: var(--cnx-orange);"></i>
-            <span style="font-size: 0.75rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase;">Agrupamento do Relatório (Ordem Alfabética):</span>
+    <!-- Opções de Agrupamento e Colunas de Saldos -->
+    <div style="margin-top: 1rem; background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.9rem 1.25rem; display: flex; flex-direction: column; gap: 12px;">
+        <!-- Linha 1: Agrupamento -->
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <i data-lucide="layers" style="width: 16px; height: 16px; color: var(--cnx-orange);"></i>
+                <span style="font-size: 0.75rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase;">Agrupamento do Relatório (Ordem Alfabética):</span>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn-agrupamento-rel-req active" data-grupo="nenhum" style="background: var(--cnx-blue); color: white; border: 1px solid var(--cnx-blue); padding: 0.45rem 0.9rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s;">
+                    <i data-lucide="list" style="width: 14px;"></i> Sem Agrupamento
+                </button>
+                <button type="button" class="btn-agrupamento-rel-req" data-grupo="requisitante" style="background: #f8fafc; color: #475569; border: 1px solid #cbd5e1; padding: 0.45rem 0.9rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s;">
+                    <i data-lucide="warehouse" style="width: 14px;"></i> Por Requisitante (A–Z)
+                </button>
+                <button type="button" class="btn-agrupamento-rel-req" data-grupo="produto" style="background: #f8fafc; color: #475569; border: 1px solid #cbd5e1; padding: 0.45rem 0.9rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s;">
+                    <i data-lucide="package" style="width: 14px;"></i> Por Produto (A–Z)
+                </button>
+            </div>
         </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn-agrupamento-rel-req active" data-grupo="nenhum" style="background: var(--cnx-blue); color: white; border: 1px solid var(--cnx-blue); padding: 0.45rem 0.9rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s;">
-                <i data-lucide="list" style="width: 14px;"></i> Sem Agrupamento
-            </button>
-            <button type="button" class="btn-agrupamento-rel-req" data-grupo="requisitante" style="background: #f8fafc; color: #475569; border: 1px solid #cbd5e1; padding: 0.45rem 0.9rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s;">
-                <i data-lucide="warehouse" style="width: 14px;"></i> Por Requisitante (A–Z)
-            </button>
-            <button type="button" class="btn-agrupamento-rel-req" data-grupo="produto" style="background: #f8fafc; color: #475569; border: 1px solid #cbd5e1; padding: 0.45rem 0.9rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.15s;">
-                <i data-lucide="package" style="width: 14px;"></i> Por Produto (A–Z)
-            </button>
+
+        <!-- Linha 2: Colunas de Saldos / Justificativas -->
+        <div style="border-top: 1px solid #f1f5f9; padding-top: 10px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <i data-lucide="columns-3" style="width: 16px; height: 16px; color: var(--cnx-orange);"></i>
+                <span style="font-size: 0.75rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase;">Colunas de Saldos no Relatório:</span>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <label style="display: inline-flex; align-items: center; gap: 6px; padding: 0.4rem 0.75rem; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #334155; cursor: pointer;">
+                    <input type="checkbox" class="chk-col-saldo-rel-req" data-col="solicitada" checked style="accent-color: var(--cnx-blue); cursor: pointer;">
+                    <span>Qtd. Solicitada</span>
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 6px; padding: 0.4rem 0.75rem; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #334155; cursor: pointer;">
+                    <input type="checkbox" class="chk-col-saldo-rel-req" data-col="enviada" checked style="accent-color: var(--cnx-blue); cursor: pointer;">
+                    <span>Qtd. Enviada</span>
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 6px; padding: 0.4rem 0.75rem; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #334155; cursor: pointer;">
+                    <input type="checkbox" class="chk-col-saldo-rel-req" data-col="recebida" checked style="accent-color: var(--cnx-blue); cursor: pointer;">
+                    <span>Qtd. Recebida</span>
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 6px; padding: 0.4rem 0.75rem; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #334155; cursor: pointer;">
+                    <input type="checkbox" class="chk-col-saldo-rel-req" data-col="divergencia" checked style="accent-color: #ef4444; cursor: pointer;">
+                    <span>Divergência</span>
+                </label>
+                <label style="display: inline-flex; align-items: center; gap: 6px; padding: 0.4rem 0.75rem; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #9a3412; cursor: pointer;">
+                    <input type="checkbox" class="chk-col-saldo-rel-req" data-col="justificativa" checked style="accent-color: var(--cnx-orange); cursor: pointer;">
+                    <span>Justificativa / Motivo</span>
+                </label>
+            </div>
         </div>
     </div>
 
     <!-- Aviso de Estado -->
-    <div id="box-status-rel-req" style="margin-top: 1.25rem; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 2.25rem 1.5rem; text-align: center; color: #64748b;">
+    <div id="box-status-rel-req" style="margin-top: 1.25rem; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 2rem 1.5rem; text-align: center; color: #64748b;">
         <i data-lucide="file-spreadsheet" style="width: 40px; height: 40px; color: var(--cnx-blue); opacity: 0.4; margin-bottom: 0.75rem;"></i>
         <div style="font-weight: 800; color: var(--cnx-blue); font-size: 0.95rem;">Relatório pronto para emissão</div>
-        <div style="font-size: 0.8rem; margin-top: 4px;">Adicione os filtros desejados acima, escolha o agrupamento e clique em <strong>Gerar Relatório</strong> para escolher entre PDF ou Excel.</div>
+        <div style="font-size: 0.8rem; margin-top: 4px;">Adicione os filtros desejados acima, escolha o agrupamento e as colunas de saldo, e clique em <strong>Gerar Relatório</strong> para escolher entre PDF ou Excel.</div>
     </div>
 
     <!-- MODAL DE ESCOLHA DO FORMATO (PDF / EXCEL) -->
