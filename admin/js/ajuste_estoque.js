@@ -433,15 +433,14 @@
     if (window.configurarOrdenacaoTabela) { window.configurarOrdenacaoTabela(moduloContent, sortConfig, aplicarFiltrosEOrdenar); }
 
     moduloContent.addEventListener('click', async (e) => {
-        const btnAcao = e.target.closest('.btn-acao');
         const btnCopiar = e.target.closest('.btn-copiar-dado');
         if (btnCopiar) {
             e.stopPropagation();
-            copiarDadoAjuste(btnCopiar.dataset.label, btnCopiar.dataset.copy);
+            copiarDadoAjuste(btnCopiar.dataset.label, btnCopiar.dataset.copy, btnCopiar);
             return;
         }
 
-
+        const btnAcao = e.target.closest('.btn-acao');
         if (btnAcao) {
             const id = btnAcao.dataset.id;
             if (btnAcao.classList.contains('btn-ver')) {
@@ -883,7 +882,7 @@
         }, 2200);
     }
 
-    async function copiarDadoAjuste(rotulo, valor) {
+    async function copiarDadoAjuste(rotulo, valor, btnEl = null) {
         if (!valor || valor === '-') return;
         try {
             if (navigator.clipboard && window.isSecureContext) {
@@ -898,6 +897,44 @@
                 document.execCommand('copy');
                 ta.remove();
             }
+
+            // Limpa a marcação do item anterior que estava em memória
+            tbodyMacs.querySelectorAll('.cnx-em-memoria').forEach(el => {
+                el.classList.remove('cnx-em-memoria');
+                el.style.background = '';
+                el.style.borderRadius = '';
+                el.style.padding = '';
+                el.style.boxShadow = '';
+            });
+            tbodyMacs.querySelectorAll('.btn-copiar-dado[data-em-memoria="1"]').forEach(b => {
+                b.removeAttribute('data-em-memoria');
+                b.style.removeProperty('color');
+                b.innerHTML = `<i data-lucide="copy" style="width:12px; height:12px;"></i>`;
+            });
+
+            // Marca o texto atual em memória e troca o ícone para check verde
+            if (btnEl) {
+                const spanTexto = btnEl.previousElementSibling;
+                if (spanTexto) {
+                    spanTexto.classList.add('cnx-em-memoria');
+                    spanTexto.style.background = '#dcfce7';
+                    spanTexto.style.borderRadius = '4px';
+                    spanTexto.style.padding = '1px 5px';
+                    spanTexto.style.boxShadow = '0 0 0 1px #86efac';
+                }
+                btnEl.setAttribute('data-em-memoria', '1');
+                btnEl.style.setProperty('color', '#16a34a', 'important');
+                btnEl.onmouseout = () => {
+                    if (btnEl.getAttribute('data-em-memoria') === '1') {
+                        btnEl.style.setProperty('color', '#16a34a', 'important');
+                    } else {
+                        btnEl.style.color = '#94a3b8';
+                    }
+                };
+                btnEl.innerHTML = `<i data-lucide="check" style="width:12px; height:12px;"></i>`;
+                lucide.createIcons();
+            }
+
             mostrarToastCopia(rotulo, valor);
         } catch (err) {
             console.error('Erro ao copiar:', err);

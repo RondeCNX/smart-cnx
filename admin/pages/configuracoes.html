@@ -337,25 +337,101 @@
         </div>
 
         <!-- ABA 6: BACKUP E IMPORTAÇÃO DE TODAS AS TABELAS -->
-        <div class="cfg-tab-content" id="cfg-tab-backup" style="display: none;">
-            <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.5rem;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; flex-wrap: wrap; gap: 10px;">
-                    <div>
-                        <h3 style="margin: 0 0 0.25rem 0; font-size: 0.85rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: flex; align-items: center; gap: 8px;">
-                            <i data-lucide="database-backup" style="color: var(--cnx-orange); width: 18px;"></i> Backup e Importação de Dados (CSV)
-                        </h3>
-                        <p style="margin: 0; font-size: 0.75rem; color: #64748b;">Exporte qualquer tabela do banco de dados ou importe arquivos CSV formatados com o mesmo cabeçalho da tabela.</p>
+        <div class="cfg-tab-content" id="cfg-tab-backup" style="display: none; padding: 0 1.25rem; box-sizing: border-box;">
+            <!-- Sub-abas do Backup -->
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 1rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.65rem;">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" class="cfg-bkp-subtab-btn active" data-target="cfg-bkp-sub-completo" style="background: var(--cnx-blue); color: white; border: 1px solid var(--cnx-blue); padding: 0.5rem 1rem; border-radius: 6px; font-weight: 800; font-size: 0.76rem; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                        <i data-lucide="shield-check" style="width: 15px; color: var(--cnx-orange);"></i> Backup Completo (JSON)
+                    </button>
+                    <button type="button" class="cfg-bkp-subtab-btn" data-target="cfg-bkp-sub-individual" style="background: #f8fafc; color: #475569; border: 1px solid #cbd5e1; padding: 0.5rem 1rem; border-radius: 6px; font-weight: 700; font-size: 0.76rem; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                        <i data-lucide="file-spreadsheet" style="width: 15px;"></i> Backup Individual (CSV / Excel)
+                    </button>
+                </div>
+                <div id="lbl-cfg-ultimo-backup-completo" title="Nenhum backup completo registrado ainda" style="font-size: 0.72rem; font-weight: 700; color: #64748b; display: inline-flex; align-items: center; gap: 6px; cursor: help; background: #f8fafc; border: 1px solid #e2e8f0; padding: 0.35rem 0.75rem; border-radius: 99px;">
+                    <i data-lucide="clock" style="width: 13px; height: 13px; color: var(--cnx-orange);"></i>
+                    <span>Último backup: <strong>Nenhum</strong></span>
+                </div>
+            </div>
+
+            <!-- SUB-ABA 1: BACKUP COMPLETO POR PERÍODO (JSON + BUCKETS) -->
+            <div class="cfg-bkp-subtab-content" id="cfg-bkp-sub-completo" style="display: block;">
+                <div style="background: white; border: 1px solid #cbd5e1; border-left: 4px solid var(--cnx-blue); border-radius: 8px; padding: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; flex-wrap: wrap; gap: 10px;">
+                        <div>
+                            <h3 style="margin: 0 0 0.25rem 0; font-size: 0.88rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: flex; align-items: center; gap: 8px;">
+                                <i data-lucide="shield-check" style="color: var(--cnx-orange); width: 18px;"></i> Backup Completo por Período (JSON) &amp; Restauração Segura
+                            </h3>
+                            <p style="margin: 0; font-size: 0.75rem; color: #64748b;">
+                                Exporta cadastros base completos + movimentações (e itens filhos) do período em um único arquivo JSON. A restauração roda em transação atômica no Supabase.
+                            </p>
+                        </div>
+                        <input type="file" id="cfg-input-import-json" accept=".json,application/json" style="display: none;">
                     </div>
-                    <input type="file" id="cfg-input-import-csv" accept=".csv,text/csv" style="display: none;">
-                </div>
 
-                <div style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.75rem; color: #9a3412; display: flex; align-items: center; gap: 8px;">
-                    <i data-lucide="alert-triangle" style="width: 18px; height: 18px; flex-shrink: 0;"></i>
-                    <span><strong>Atenção na Importação:</strong> Utilize sempre um arquivo CSV exportado desta tela como modelo. Registros com o mesmo <strong>ID</strong> serão atualizados (upsert) e novos registros serão inseridos.</span>
-                </div>
+                    <!-- Filtros de Período e Opções -->
+                    <div style="display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 1rem; margin-bottom: 1rem;">
+                        <div>
+                            <label style="font-size: 0.68rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: block; margin-bottom: 4px;">Data Inicial</label>
+                            <input type="date" id="cfg-bkp-data-ini" class="input-standard" style="padding: 0.45rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 4px; font-weight: 700; font-size: 0.78rem;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.68rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: block; margin-bottom: 4px;">Data Final</label>
+                            <input type="date" id="cfg-bkp-data-fim" class="input-standard" style="padding: 0.45rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 4px; font-weight: 700; font-size: 0.78rem;">
+                        </div>
 
-                <div id="cfg-grid-backup-tabelas" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px;">
-                    <!-- Injetado via JS -->
+                        <div style="display: flex; flex-direction: column; gap: 6px; padding-bottom: 2px;">
+                            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 700; color: #334155; cursor: pointer;">
+                                <input type="checkbox" id="cfg-bkp-incluir-logs" style="width: 15px; height: 15px; accent-color: var(--cnx-blue); cursor: pointer;">
+                                <span>Incluir Logs de Auditoria</span>
+                            </label>
+                            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 700; color: #334155; cursor: pointer;" title="Baixa PDFs assinados e avatares dos buckets e embute no JSON (gera arquivo maior)">
+                                <input type="checkbox" id="cfg-bkp-incluir-buckets" style="width: 15px; height: 15px; accent-color: var(--cnx-orange); cursor: pointer;">
+                                <span>Incluir Arquivos dos Buckets (PDFs e Avatares)</span>
+                            </label>
+                        </div>
+
+                        <div style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" id="btn-cfg-bkp-exportar-json" style="background: var(--cnx-blue); color: white; border: none; padding: 0.55rem 1rem; border-radius: 6px; font-weight: 700; font-size: 0.78rem; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                                <i data-lucide="download" style="width: 15px; color: var(--cnx-orange);"></i> <span>Baixar Backup (JSON)</span>
+                            </button>
+                            <button type="button" id="btn-cfg-bkp-simular-json" style="background: #f0f9ff; color: #0369a1; border: 1px solid #7dd3fc; padding: 0.55rem 1rem; border-radius: 6px; font-weight: 700; font-size: 0.78rem; cursor: pointer; display: flex; align-items: center; gap: 6px;" title="Testa o arquivo no banco real sem gravar nenhuma alteração (Rollback automático)">
+                                <i data-lucide="flask-conical" style="width: 15px;"></i> <span>Simular Restauração</span>
+                            </button>
+                            <button type="button" id="btn-cfg-bkp-restaurar-json" style="background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; padding: 0.55rem 1rem; border-radius: 6px; font-weight: 700; font-size: 0.78rem; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                                <i data-lucide="upload-cloud" style="width: 15px;"></i> <span>Restaurar Backup</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div style="font-size: 0.72rem; color: #64748b; display: flex; align-items: center; gap: 6px;">
+                        <i data-lucide="info" style="width: 14px; height: 14px; color: var(--cnx-blue); flex-shrink: 0;"></i>
+                        <span>Deixe as datas em branco para exportar <strong>todo o histórico</strong>. Use sempre <strong>Simular Restauração</strong> antes de restaurar em produção para validar o arquivo sem gravar dados.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SUB-ABA 2: BACKUP E IMPORTAÇÃO INDIVIDUAL (CSV) -->
+            <div class="cfg-bkp-subtab-content" id="cfg-bkp-sub-individual" style="display: none;">
+                <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; flex-wrap: wrap; gap: 10px;">
+                        <div>
+                            <h3 style="margin: 0 0 0.25rem 0; font-size: 0.85rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: flex; align-items: center; gap: 8px;">
+                                <i data-lucide="database-backup" style="color: var(--cnx-orange); width: 18px;"></i> Backup e Importação Individual (CSV / Excel)
+                            </h3>
+                            <p style="margin: 0; font-size: 0.75rem; color: #64748b;">Exporte qualquer tabela avulsa para abrir no Excel ou importe arquivos CSV com o mesmo cabeçalho da tabela.</p>
+                        </div>
+                        <input type="file" id="cfg-input-import-csv" accept=".csv,text/csv" style="display: none;">
+                    </div>
+
+                    <div style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 0.75rem 1rem; margin-bottom: 1rem; font-size: 0.75rem; color: #9a3412; display: flex; align-items: center; gap: 8px;">
+                        <i data-lucide="alert-triangle" style="width: 18px; height: 18px; flex-shrink: 0;"></i>
+                        <span><strong>Atenção na Importação:</strong> Utilize sempre um arquivo CSV exportado desta tela como modelo. Registros com o mesmo <strong>ID</strong> serão atualizados (upsert) e novos registros serão inseridos.</span>
+                    </div>
+
+                    <div id="cfg-grid-backup-tabelas" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px;">
+                        <!-- Injetado via JS -->
+                    </div>
                 </div>
             </div>
         </div>

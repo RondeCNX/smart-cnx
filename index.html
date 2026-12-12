@@ -170,8 +170,10 @@
         }
 
         .btn-submit {
+            position: relative;
+            overflow: hidden;
             width: 100%;
-            background-color: var(--cnx-orange);
+            background: linear-gradient(135deg, var(--cnx-orange), #e05314);
             color: white;
             border: none;
             padding: 0.85rem;
@@ -179,23 +181,109 @@
             font-weight: 700;
             font-size: 1rem;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.25s ease;
             display: flex;
             justify-content: center;
             align-items: center;
             gap: 8px;
             margin-top: 1.15rem;
-            box-shadow: 0 4px 6px rgba(242, 101, 34, 0.25);
+            box-shadow: 0 4px 10px rgba(242, 101, 34, 0.28);
         }
-        .btn-submit:hover {
-            background-color: var(--cnx-orange-hover);
+        .btn-submit::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(
+                110deg,
+                transparent 20%,
+                rgba(255, 255, 255, 0.32) 50%,
+                transparent 80%
+            );
+            transform: translateX(-120%);
+            pointer-events: none;
+        }
+        .btn-submit:hover:not(:disabled) {
+            background: linear-gradient(135deg, var(--cnx-orange-hover), #c9460c);
             transform: translateY(-2px);
-            box-shadow: 0 6px 15px rgba(242, 101, 34, 0.35);
+            box-shadow: 0 8px 18px rgba(242, 101, 34, 0.38);
+        }
+        .btn-submit:hover:not(:disabled)::after {
+            animation: cnxLoginShimmer 0.75s ease forwards;
+        }
+        .btn-submit:hover:not(:disabled) svg,
+        .btn-submit:hover:not(:disabled) i {
+            transform: translateX(4px);
+        }
+        .btn-submit svg,
+        .btn-submit i {
+            transition: transform 0.2s ease;
+        }
+        .btn-submit:active:not(:disabled) {
+            transform: translateY(0) scale(0.985);
         }
         .btn-submit:disabled {
-            opacity: 0.7;
             cursor: not-allowed;
             transform: none;
+        }
+        .btn-submit.is-loading {
+            background: linear-gradient(135deg, var(--cnx-blue), #003b7a);
+            box-shadow: 0 6px 16px rgba(0, 43, 91, 0.35);
+            opacity: 0.96;
+        }
+        .btn-submit.is-loading::after {
+            animation: cnxLoginShimmer 1.15s ease-in-out infinite;
+        }
+        .btn-submit.is-success {
+            background: linear-gradient(135deg, #16a34a, #15803d);
+            box-shadow: 0 6px 16px rgba(22, 163, 74, 0.35);
+        }
+        .btn-submit.is-error {
+            animation: cnxLoginShake 0.4s ease;
+        }
+
+        /* Mini Loader Duplo CNX para o botão */
+        .cnx-login-spinner {
+            position: relative;
+            width: 18px;
+            height: 18px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .cnx-login-spinner .ring-ext {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            border-top-color: #ffffff;
+            border-right-color: #ffffff;
+            animation: cnxLoginSpinCW 0.85s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+        }
+        .cnx-login-spinner .ring-int {
+            position: absolute;
+            inset: 3px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            border-bottom-color: var(--cnx-orange);
+            border-left-color: var(--cnx-orange);
+            animation: cnxLoginSpinCCW 0.7s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+        }
+
+        @keyframes cnxLoginShimmer {
+            from { transform: translateX(-120%); }
+            to { transform: translateX(120%); }
+        }
+        @keyframes cnxLoginSpinCW {
+            to { transform: rotate(360deg); }
+        }
+        @keyframes cnxLoginSpinCCW {
+            to { transform: rotate(-360deg); }
+        }
+        @keyframes cnxLoginShake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
         }
 
         .msg-erro {
@@ -515,10 +603,20 @@
 
             loginForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
-                
+                if (btnSubmit.disabled) return;
+
                 btnSubmit.disabled = true;
-                btnSubmit.innerHTML = `<i data-lucide="loader-2" class="lucide-spin" style="width: 20px;"></i> <span>Verificando...</span>`;
-                lucide.createIcons();
+                emailInput.disabled = true;
+                senhaInput.disabled = true;
+                btnSubmit.classList.remove('is-error', 'is-success');
+                btnSubmit.classList.add('is-loading');
+                btnSubmit.innerHTML = `
+                    <span class="cnx-login-spinner" aria-hidden="true">
+                        <span class="ring-ext"></span>
+                        <span class="ring-int"></span>
+                    </span>
+                    <span>Verificando...</span>
+                `;
                 msgErro.style.display = "none";
 
                 try {
@@ -558,6 +656,11 @@
                         }]);
                     }
 
+                    btnSubmit.classList.remove('is-loading');
+                    btnSubmit.classList.add('is-success');
+                    btnSubmit.innerHTML = `<i data-lucide="check-circle-2" style="width: 18px;"></i> <span>Acesso liberado!</span>`;
+                    lucide.createIcons();
+
                     document.getElementById('splash-user-name').innerText = nomeExibicao;
                     document.getElementById('splash-user-role').innerText = cargoExibicao;
                     
@@ -571,8 +674,10 @@
                         document.getElementById('splash-avatar-icon').style.display = 'none';
                     }
 
-                    appContainer.classList.add('blur-bg');
-                    splashScreen.classList.add('active');
+                    setTimeout(() => {
+                        appContainer.classList.add('blur-bg');
+                        splashScreen.classList.add('active');
+                    }, 320);
                     
                     setTimeout(() => {
                         rotearUsuario();
@@ -593,9 +698,17 @@
                     msgErroText.innerText = mensagemUsuario;
                     msgErro.style.display = "flex";
                     
+                    btnSubmit.classList.remove('is-loading', 'is-success');
                     btnSubmit.disabled = false;
-                    btnSubmit.innerHTML = `<span>${window.innerWidth <= BREAKPOINT_MOBILE ? 'Acessar Aplicação' : 'Acessar Sistema'}</span> <i data-lucide="arrow-right" style="width: 18px;"></i>`;
+                    emailInput.disabled = false;
+                    senhaInput.disabled = false;
+                    btnSubmit.innerHTML = `<span id="btn-text">${window.innerWidth <= BREAKPOINT_MOBILE ? 'Acessar Aplicação' : 'Acessar Sistema'}</span> <i data-lucide="arrow-right" id="btn-icon" style="width: 18px;"></i>`;
                     lucide.createIcons();
+
+                    // Dispara leve tremor no botão indicando erro
+                    void btnSubmit.offsetWidth;
+                    btnSubmit.classList.add('is-error');
+                    setTimeout(() => btnSubmit.classList.remove('is-error'), 420);
                 }
             });
         });

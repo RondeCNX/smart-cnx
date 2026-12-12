@@ -74,6 +74,7 @@
 
     let cargosCache = [];
     let cargoSelecionadoId = null;
+    let historicoBackups = { completo: null, tabelas: {} };
 
     // Estado Auditoria
     let logsAuditoriaBrutos = [];
@@ -144,7 +145,17 @@
                 tabsWrapper.style.paddingRight = isAuditoria ? '0' : '4px';
             }
 
-            if (targetId === 'cfg-tab-sobre') {
+            // Carrega / recarrega os dados apenas da aba acessada
+            if (targetId === 'cfg-tab-cargos') {
+                carregarCargos();
+            } else if (targetId === 'cfg-tab-auditoria') {
+                if (audSelUsuario && audSelUsuario.options.length <= 1) {
+                    carregarUsuariosAuditoria();
+                }
+                carregarLogsAuditoria();
+            } else if (targetId === 'cfg-tab-backup') {
+                renderizarGridBackup();
+            } else if (targetId === 'cfg-tab-sobre') {
                 carregarEstatisticasSupabase();
             }
         });
@@ -237,13 +248,6 @@
 
             await carregarConfiguracoesSistema();
             carregarVersaoApp();
-
-            if (mapaAbas['cfg-tab-cargos']) await carregarCargos();
-            if (mapaAbas['cfg-tab-backup']) renderizarGridBackup();
-            if (mapaAbas['cfg-tab-auditoria']) {
-                await carregarUsuariosAuditoria();
-                await carregarLogsAuditoria();
-            }
         } catch (err) {
             console.error('Erro ao inicializar Configurações:', err);
         }
@@ -252,6 +256,118 @@
     // ================= ABA 1: MINHA CONTA =================
     const inAvatarFile = moduloContent.querySelector('#cfg-input-avatar');
     const btnUploadAvatar = moduloContent.querySelector('#btn-cfg-upload-avatar');
+
+    // ================= VISUALIZAÇÃO AMPLIADA DO AVATAR (LIGHTBOX) =================
+    const avatarPreviewEl = moduloContent.querySelector('#cfg-avatar-preview');
+
+    function abrirAvatarAmpliado(src) {
+        if (!src) return;
+
+        if (!document.getElementById('style-cfg-avatar-lightbox')) {
+            const style = document.createElement('style');
+            style.id = 'style-cfg-avatar-lightbox';
+            style.textContent = `
+                #cfg-avatar-lightbox {
+                    position: fixed;
+                    inset: 0;
+                    z-index: 12500;
+                    background: rgba(15, 23, 42, 0.78);
+                    backdrop-filter: blur(4px);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    opacity: 0;
+                    pointer-events: none;
+                    transition: opacity 0.22s ease;
+                }
+                #cfg-avatar-lightbox.show {
+                    opacity: 1;
+                    pointer-events: auto;
+                }
+                #cfg-avatar-lightbox .cfg-lightbox-card {
+                    position: relative;
+                    transform: scale(0.75);
+                    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+                }
+                #cfg-avatar-lightbox.show .cfg-lightbox-card {
+                    transform: scale(1);
+                }
+                #cfg-avatar-lightbox img {
+                    width: min(340px, 85vw);
+                    height: min(340px, 85vw);
+                    object-fit: cover;
+                    border-radius: 50%;
+                    border: 4px solid #ffffff;
+                    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
+                    display: block;
+                    background: #f8fafc;
+                }
+                #cfg-avatar-lightbox .cfg-lightbox-close {
+                    position: absolute;
+                    top: 6px;
+                    right: 6px;
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 50%;
+                    border: 2px solid #ffffff;
+                    background: var(--cnx-blue);
+                    color: #ffffff;
+                    cursor: pointer;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+                }
+            `;
+            document.head.appendChild(style);
+        }
+
+        let overlay = document.getElementById('cfg-avatar-lightbox');
+        if (!overlay) {
+            document.body.insertAdjacentHTML('beforeend', `
+                <div id="cfg-avatar-lightbox">
+                    <div class="cfg-lightbox-card">
+                        <img id="cfg-avatar-lightbox-img" src="" alt="Foto de Perfil">
+                        <button type="button" class="cfg-lightbox-close" title="Fechar">
+                            <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+                        </button>
+                    </div>
+                </div>
+            `);
+            overlay = document.getElementById('cfg-avatar-lightbox');
+            lucide.createIcons();
+
+            const fechar = () => overlay.classList.remove('show');
+
+            overlay.addEventListener('click', (e) => {
+                if (e.target === overlay || e.target.closest('.cfg-lightbox-close')) {
+                    fechar();
+                }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && overlay.classList.contains('show')) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    fechar();
+                }
+            }, true);
+        }
+
+        overlay.querySelector('#cfg-avatar-lightbox-img').src = src;
+        requestAnimationFrame(() => overlay.classList.add('show'));
+    }
+
+    if (avatarPreviewEl) {
+        avatarPreviewEl.style.cursor = 'pointer';
+        avatarPreviewEl.title = 'Clique para ampliar a foto';
+        avatarPreviewEl.addEventListener('click', () => {
+            const img = avatarPreviewEl.querySelector('img');
+            if (img && img.src) {
+                abrirAvatarAmpliado(img.src);
+            }
+        });
+    }
 
     // Toggle Mostrar/Ocultar Senha
     moduloContent.querySelectorAll('.btn-toggle-senha').forEach(btn => {
@@ -362,6 +478,7 @@
     });
 
     // ================= CONFIGURACOES_SISTEMA (REGRAS, BUCKETS, SOBRE) =================
+
     async function carregarConfiguracoesSistema() {
         const { data, error } = await window.db.from('configuracoes_sistema').select('*');
         if (error || !data) return;
@@ -386,6 +503,13 @@
         if (mapa.sobre && mapa.sobre.link_app) {
             moduloContent.querySelector('#cfg-sobre-link').value = mapa.sobre.link_app;
         }
+        if (mapa.backup_historico && typeof mapa.backup_historico === 'object') {
+            historicoBackups = {
+                completo: mapa.backup_historico.completo || null,
+                tabelas: mapa.backup_historico.tabelas || {}
+            };
+        }
+        atualizarLabelUltimoBackupCompleto();
     }
 
     async function carregarVersaoApp() {
@@ -1209,12 +1333,19 @@
     }
 
     function renderizarGridBackup() {
+        aplicarVisibilidadeBotoesBackupJson();
+        atualizarLabelUltimoBackupCompleto();
+
         const podeExportar = typeof window.temPermissao === 'function' ? window.temPermissao('cfg_backup', 'view') : isAdmin;
         const podeImportar = typeof window.temPermissao === 'function' ? window.temPermissao('cfg_backup', 'create') : isAdmin;
 
         const grid = moduloContent.querySelector('#cfg-grid-backup-tabelas');
         grid.innerHTML = TABELAS_BACKUP.map(t => {
             const permiteImportar = t.id !== 'logs_auditoria' && podeImportar;
+            const ultimoTab = historicoBackups?.tabelas?.[t.id];
+            const dataUltTab = ultimoTab?.data ? new Date(ultimoTab.data).toLocaleString('pt-BR') : 'Nenhum backup realizado';
+            const hintExportar = `Exportar ${t.nome} (CSV)&#10;Último backup: ${dataUltTab}`;
+
             return `
                 <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.7rem 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
                     <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
@@ -1226,7 +1357,7 @@
                     </div>
                     <div style="display: flex; gap: 6px; flex-shrink: 0;">
                         ${podeExportar ? `
-                        <button class="btn-exp-tabela" data-tabela="${t.id}" title="Exportar ${t.nome} (CSV)" style="width: 32px; height: 32px; background: white; border: 1px solid #cbd5e1; color: var(--cnx-blue); border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                        <button class="btn-exp-tabela" data-tabela="${t.id}" title="${hintExportar}" style="width: 32px; height: 32px; background: white; border: 1px solid #cbd5e1; color: var(--cnx-blue); border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
                             <i data-lucide="download" style="width: 15px;"></i>
                         </button>` : ''}
                         ${permiteImportar ? `
@@ -1276,6 +1407,19 @@
         const esc = v => `"${String(typeof v === 'object' && v !== null ? JSON.stringify(v) : (v ?? '')).replace(/"/g, '""')}"`;
         const linhas = data.map(row => chaves.map(k => esc(row[k])).join(';'));
         baixarCSV(`backup_${tabela}_${new Date().toISOString().split('T')[0]}.csv`, [chaves.join(';'), ...linhas].join('\r\n'));
+
+        try {
+            historicoBackups.tabelas = historicoBackups.tabelas || {};
+            historicoBackups.tabelas[tabela] = {
+                data: new Date().toISOString(),
+                usuario: nomeUsuarioLogado
+            };
+            await salvarConfigChave('backup_historico', historicoBackups);
+            renderizarGridBackup();
+        } catch (err) {
+            console.warn('Não foi possível registrar histórico do backup individual:', err);
+        }
+
         window.appAlert('Backup Gerado', `Exportação de ${tabela} concluída (${data.length} registros).`, 'success');
     }
 
@@ -1387,6 +1531,617 @@
         }
     });
 
+    // ================= BACKUP COMPLETO POR PERÍODO (JSON) & RESTAURAÇÃO SEGURA =================
+    let modoImportJson = 'dry_run'; // 'dry_run' | 'real'
+    const BUCKETS_BACKUP = ['requisicoes-assinaturas', 'emprestimos-assinaturas', 'avatar_usuario'];
+
+    // Controle das Sub-abas (Backup Completo x Individual)
+    const bkpSubtabBtns = moduloContent.querySelectorAll('.cfg-bkp-subtab-btn');
+    const bkpSubtabContents = moduloContent.querySelectorAll('.cfg-bkp-subtab-content');
+
+    bkpSubtabBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const target = e.currentTarget;
+            const targetId = target.dataset.target;
+
+            bkpSubtabBtns.forEach(b => {
+                const ativo = b === target;
+                b.classList.toggle('active', ativo);
+                b.style.background = ativo ? 'var(--cnx-blue)' : '#f8fafc';
+                b.style.color = ativo ? 'white' : '#475569';
+                b.style.borderColor = ativo ? 'var(--cnx-blue)' : '#cbd5e1';
+                b.style.fontWeight = ativo ? '800' : '700';
+            });
+
+            bkpSubtabContents.forEach(c => {
+                c.style.display = c.id === targetId ? 'block' : 'none';
+            });
+        });
+    });
+
+    function atualizarLabelUltimoBackupCompleto() {
+        const el = moduloContent.querySelector('#lbl-cfg-ultimo-backup-completo');
+        if (!el) return;
+
+        const info = historicoBackups?.completo;
+        if (!info || !info.data) {
+            el.title = 'Nenhum backup completo registrado ainda';
+            el.innerHTML = `<i data-lucide="clock" style="width: 13px; height: 13px; color: var(--cnx-orange);"></i><span>Último backup: <strong>Nenhum</strong></span>`;
+            lucide.createIcons();
+            return;
+        }
+
+        const dataFmt = new Date(info.data).toLocaleString('pt-BR');
+        const periodoTxt = info.periodo_label || 'Backup Total';
+        el.title = `Período do último backup: ${periodoTxt}${info.usuario ? `\nRealizado por: ${info.usuario}` : ''}`;
+        el.innerHTML = `<i data-lucide="clock" style="width: 13px; height: 13px; color: #16a34a;"></i><span>Último backup: <strong style="color: var(--cnx-blue);">${dataFmt}</strong></span>`;
+        lucide.createIcons();
+    }
+
+    // Bloqueia todos os 3 botões e anima o botão que disparou a ação
+    function iniciarOperacaoBotoesBackup(btnAtivoId, textoLoading) {
+        const ids = ['#btn-cfg-bkp-exportar-json', '#btn-cfg-bkp-simular-json', '#btn-cfg-bkp-restaurar-json'];
+        const estadoAnterior = [];
+
+        ids.forEach(sel => {
+            const btn = moduloContent.querySelector(sel);
+            if (!btn) return;
+            estadoAnterior.push({ btn, html: btn.innerHTML });
+            btn.disabled = true;
+
+            if (sel === btnAtivoId) {
+                btn.classList.add('cnx-btn-saving');
+                const loaderHtml = typeof window.getCnxLoader === 'function'
+                    ? window.getCnxLoader('sm')
+                    : `<i data-lucide="loader-2" class="lucide-spin" style="width: 15px;"></i>`;
+                btn.innerHTML = `${loaderHtml} <span>${textoLoading}</span>`;
+            } else {
+                btn.style.opacity = '0.45';
+                btn.style.cursor = 'not-allowed';
+            }
+        });
+        lucide.createIcons();
+
+        return () => {
+            estadoAnterior.forEach(({ btn, html }) => {
+                btn.classList.remove('cnx-btn-saving');
+                btn.style.opacity = '';
+                btn.style.cursor = 'pointer';
+                btn.innerHTML = html;
+                btn.disabled = false;
+            });
+            lucide.createIcons();
+        };
+    }
+
+    // Modal persistente de resultado da Simulação / Restauração com Tabela Comparativa
+    function exibirModalResultadoBackup({ sucesso, isDryRun, titulo, subtitulo, comparativo = [], erroDetalhe = '' }) {
+        document.getElementById('modal-resultado-backup-json')?.remove();
+
+        const corTopo = sucesso ? '#15803d' : '#b91c1c';
+        const corBgStatus = sucesso ? '#f0fdf4' : '#fef2f2';
+        const corBordaStatus = sucesso ? '#86efac' : '#fca5a5';
+        const corTextoStatus = sucesso ? '#166534' : '#991b1b';
+        const iconeStatus = sucesso ? 'check-circle-2' : 'x-circle';
+        const seloTexto = sucesso
+            ? (isDryRun ? 'SIMULAÇÃO APROVADA — SEM ALTERAÇÕES NO BANCO' : 'RESTAURAÇÃO CONCLUÍDA COM SUCESSO')
+            : (isDryRun ? 'ERRO NA SIMULAÇÃO — ROLLBACK AUTOMÁTICO' : 'ERRO NA RESTAURAÇÃO — ROLLBACK AUTOMÁTICO');
+
+        const textoParaCopiar = [
+            `${titulo} (${seloTexto})`,
+            subtitulo,
+            '',
+            ...(comparativo.length > 0 ? [
+                'Tabela / Bucket | No Banco | No Backup | Novos | Existentes',
+                ...comparativo.map(c => `- ${c.tabela}: Banco=${c.banco} | Backup=${c.backup} | Novos=${c.novos} | Existentes=${c.existentes}`)
+            ] : []),
+            ...(erroDetalhe ? ['', `Detalhes do erro: ${erroDetalhe}`] : [])
+        ].join('\n');
+
+        const tabelaHtml = comparativo.length > 0
+            ? `<div style="max-height: 280px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 6px;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 0.72rem;">
+                    <thead>
+                        <tr style="background: var(--cnx-blue); color: white; position: sticky; top: 0;">
+                            <th style="padding: 6px 8px; text-align: left;">Tabela / Bucket</th>
+                            <th style="padding: 6px 6px; text-align: center; width: 68px;">No Banco</th>
+                            <th style="padding: 6px 6px; text-align: center; width: 68px;">No Backup</th>
+                            <th style="padding: 6px 6px; text-align: center; width: 62px;">Novos</th>
+                            <th style="padding: 6px 6px; text-align: center; width: 72px;">Existentes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${comparativo.map(c => `
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <td style="padding: 5px 8px; font-weight: 700; color: #334155; font-family: monospace;">${c.tabela}</td>
+                                <td style="padding: 5px 6px; text-align: center; color: #475569;">${c.banco}</td>
+                                <td style="padding: 5px 6px; text-align: center; font-weight: 700; color: var(--cnx-blue);">${c.backup}</td>
+                                <td style="padding: 5px 6px; text-align: center; font-weight: 800; color: ${c.novos > 0 ? '#16a34a' : '#94a3b8'};">${c.novos > 0 ? `+${c.novos}` : '0'}</td>
+                                <td style="padding: 5px 6px; text-align: center; color: #64748b;">${c.existentes}</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+               </div>`
+            : '';
+
+        const erroHtml = erroDetalhe
+            ? `<div style="margin-top: 0.75rem; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 0.75rem; font-size: 0.74rem; color: #991b1b; font-family: monospace; word-break: break-word;">${erroDetalhe}</div>`
+            : '';
+
+        document.body.insertAdjacentHTML('beforeend', `
+            <div class="modal-overlay" id="modal-resultado-backup-json" style="display: flex; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(3px); z-index: 12000; align-items: center; justify-content: center; padding: 1rem;">
+                <div class="modal-box" style="background: white; border-radius: 10px; width: 100%; max-width: 620px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.3); overflow: hidden;">
+                    <div style="background: ${corTopo}; padding: 1rem 1.25rem; color: white; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                        <div style="display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 0.95rem;">
+                            <i data-lucide="${iconeStatus}" style="width: 20px; height: 20px;"></i>
+                            <span>${titulo}</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <button type="button" id="btn-copiar-res-bkp" title="Copiar conteúdo" style="width: 32px; height: 32px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.14); color: white; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                                <i data-lucide="copy" style="width: 15px; height: 15px;"></i>
+                            </button>
+                            <button type="button" id="btn-fechar-res-bkp" title="Fechar" style="width: 32px; height: 32px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.14); color: white; cursor: pointer; display: flex; align-items: center; justify-content: center;">
+                                <i data-lucide="x" style="width: 16px; height: 16px;"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div style="padding: 1.25rem;">
+                        <div style="background: ${corBgStatus}; border: 1px solid ${corBordaStatus}; border-left: 4px solid ${corTopo}; border-radius: 6px; padding: 0.75rem 0.9rem; margin-bottom: 1rem;">
+                            <div style="font-size: 0.72rem; font-weight: 900; color: ${corTextoStatus}; letter-spacing: 0.3px;">${seloTexto}</div>
+                            <div style="font-size: 0.76rem; color: ${corTextoStatus}; margin-top: 3px; opacity: 0.92;">${subtitulo}</div>
+                        </div>
+                        ${tabelaHtml}
+                        ${erroHtml}
+                    </div>
+                </div>
+            </div>
+        `);
+
+        const modalEl = document.getElementById('modal-resultado-backup-json');
+        const btnCopiar = document.getElementById('btn-copiar-res-bkp');
+        const btnFechar = document.getElementById('btn-fechar-res-bkp');
+        lucide.createIcons();
+
+        btnFechar?.addEventListener('click', () => modalEl?.remove());
+
+        btnCopiar?.addEventListener('click', async () => {
+            try {
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(textoParaCopiar);
+                } else {
+                    const ta = document.createElement('textarea');
+                    ta.value = textoParaCopiar;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    ta.remove();
+                }
+                btnCopiar.innerHTML = `<i data-lucide="check" style="width: 15px; height: 15px;"></i>`;
+                btnCopiar.title = 'Conteúdo copiado!';
+                lucide.createIcons();
+                setTimeout(() => {
+                    if (document.body.contains(btnCopiar)) {
+                        btnCopiar.innerHTML = `<i data-lucide="copy" style="width: 15px; height: 15px;"></i>`;
+                        btnCopiar.title = 'Copiar conteúdo';
+                        lucide.createIcons();
+                    }
+                }, 1800);
+            } catch (err) {
+                console.error('Erro ao copiar resultado:', err);
+            }
+        });
+    }
+
+    // Utilitários Base64 para arquivos dos Buckets
+    function blobParaBase64(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                const res = String(reader.result || '');
+                const idx = res.indexOf(',');
+                resolve(idx !== -1 ? res.slice(idx + 1) : res);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+        });
+    }
+
+    function base64ParaBlob(base64, contentType = 'application/octet-stream') {
+        const bin = atob(base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Blob([bytes], { type: contentType });
+    }
+
+    async function exportarArquivosBuckets(dataIni, dataFim) {
+        const storageData = {};
+        const iniMs = dataIni ? new Date(`${dataIni}T00:00:00`).getTime() : null;
+        const fimMs = dataFim ? new Date(`${dataFim}T23:59:59.999`).getTime() : null;
+
+        for (const bucket of BUCKETS_BACKUP) {
+            storageData[bucket] = [];
+            const { data: lista, error } = await window.db.storage.from(bucket).list('', { limit: 1000 });
+            if (error || !lista) continue;
+
+            const arquivos = lista.filter(f => {
+                if (!f.name || f.name === '.emptyFolderPlaceholder') return false;
+                if (bucket !== 'avatar_usuario' && f.created_at) {
+                    const ts = new Date(f.created_at).getTime();
+                    if (iniMs && ts < iniMs) return false;
+                    if (fimMs && ts > fimMs) return false;
+                }
+                return true;
+            });
+
+            for (const arq of arquivos) {
+                const { data: blob, error: dlErr } = await window.db.storage.from(bucket).download(arq.name);
+                if (dlErr || !blob) continue;
+                const base64 = await blobParaBase64(blob);
+                storageData[bucket].push({
+                    name: arq.name,
+                    contentType: blob.type || arq.metadata?.mimetype || 'application/octet-stream',
+                    size: blob.size || arq.metadata?.size || 0,
+                    base64
+                });
+            }
+        }
+        return storageData;
+    }
+
+    async function restaurarArquivosBuckets(storageObj) {
+        const resumoStorage = {};
+        if (!storageObj || typeof storageObj !== 'object') return resumoStorage;
+
+        for (const [bucket, arquivos] of Object.entries(storageObj)) {
+            if (!Array.isArray(arquivos) || arquivos.length === 0) continue;
+            let enviados = 0;
+            for (const arq of arquivos) {
+                if (!arq?.name || !arq?.base64) continue;
+                const blob = base64ParaBlob(arq.base64, arq.contentType);
+                const { error } = await window.db.storage
+                    .from(bucket)
+                    .upload(arq.name, blob, { contentType: arq.contentType, upsert: true });
+                if (!error) enviados++;
+            }
+            resumoStorage[`bucket:${bucket}`] = enviados;
+        }
+        return resumoStorage;
+    }
+
+    // Busca todos os registros paginando de 1000 em 1000 (evita limite padrão do Supabase)
+    async function buscarTabelaPaginada(tabela, aplicarFiltroFn = null) {
+        const pageSize = 1000;
+        let from = 0;
+        let acumulado = [];
+
+        while (true) {
+            let q = window.db.from(tabela).select('*').range(from, from + pageSize - 1);
+            if (typeof aplicarFiltroFn === 'function') q = aplicarFiltroFn(q);
+            const { data, error } = await q;
+            if (error) throw new Error(`Tabela ${tabela}: ${error.message}`);
+            if (!data || data.length === 0) break;
+            acumulado = acumulado.concat(data);
+            if (data.length < pageSize) break;
+            from += pageSize;
+        }
+        return acumulado;
+    }
+
+    // Busca registros filhos por lista de IDs pais em lotes (evita URL longa no .in())
+    async function buscarPorIdsEmLote(tabela, coluna, ids) {
+        const unicos = [...new Set((ids || []).filter(Boolean))];
+        if (unicos.length === 0) return [];
+        const chunkSize = 150;
+        let resultado = [];
+
+        for (let i = 0; i < unicos.length; i += chunkSize) {
+            const slice = unicos.slice(i, i + chunkSize);
+            const { data, error } = await window.db.from(tabela).select('*').in(coluna, slice);
+            if (error) throw new Error(`Tabela ${tabela}: ${error.message}`);
+            if (data) resultado = resultado.concat(data);
+        }
+        return resultado;
+    }
+
+    function aplicarVisibilidadeBotoesBackupJson() {
+        const podeExportar = typeof window.temPermissao === 'function' ? window.temPermissao('cfg_backup', 'view') : isAdmin;
+        const podeRestaurar = isAdmin && (typeof window.temPermissao === 'function' ? window.temPermissao('cfg_backup', 'create') : true);
+
+        const btnExp = moduloContent.querySelector('#btn-cfg-bkp-exportar-json');
+        const btnSim = moduloContent.querySelector('#btn-cfg-bkp-simular-json');
+        const btnRes = moduloContent.querySelector('#btn-cfg-bkp-restaurar-json');
+
+        if (btnExp) btnExp.style.display = podeExportar ? 'flex' : 'none';
+        if (btnSim) btnSim.style.display = podeRestaurar ? 'flex' : 'none';
+        if (btnRes) btnRes.style.display = podeRestaurar ? 'flex' : 'none';
+    }
+
+    moduloContent.querySelector('#btn-cfg-bkp-exportar-json')?.addEventListener('click', async () => {
+        if (typeof window.temPermissao === 'function' && !window.temPermissao('cfg_backup', 'view')) {
+            window.appAlert('Acesso Negado', 'Você não tem permissão para exportar backups.', 'error');
+            return;
+        }
+
+        const dataIni = moduloContent.querySelector('#cfg-bkp-data-ini')?.value || '';
+        const dataFim = moduloContent.querySelector('#cfg-bkp-data-fim')?.value || '';
+        const incluirLogs = !!moduloContent.querySelector('#cfg-bkp-incluir-logs')?.checked;
+        const incluirBuckets = !!moduloContent.querySelector('#cfg-bkp-incluir-buckets')?.checked;
+
+        if (dataIni && dataFim && dataIni > dataFim) {
+            window.appAlert('Atenção', 'A Data Inicial não pode ser maior que a Data Final.', 'warning');
+            return;
+        }
+
+        const liberarBotoes = iniciarOperacaoBotoesBackup(
+            '#btn-cfg-bkp-exportar-json',
+            incluirBuckets ? 'Baixando dados e arquivos...' : 'Gerando backup...'
+        );
+
+        try {
+            const filtroTimestamp = (col) => (q) => {
+                if (dataIni) q = q.gte(col, `${dataIni}T00:00:00`);
+                if (dataFim) q = q.lte(col, `${dataFim}T23:59:59.999`);
+                return q;
+            };
+            const filtroDate = (col) => (q) => {
+                if (dataIni) q = q.gte(col, dataIni);
+                if (dataFim) q = q.lte(col, dataFim);
+                return q;
+            };
+
+            const [unidades, cargos, produtos, almoxarifados, usuarios, usuario_almoxarifados, configuracoes_sistema] = await Promise.all([
+                buscarTabelaPaginada('unidades'),
+                buscarTabelaPaginada('cargos'),
+                buscarTabelaPaginada('produtos'),
+                buscarTabelaPaginada('almoxarifados'),
+                buscarTabelaPaginada('usuarios'),
+                buscarTabelaPaginada('usuario_almoxarifados'),
+                buscarTabelaPaginada('configuracoes_sistema')
+            ]);
+
+            const [requisicoes, emprestimos, ajustesBase, coletas_mac] = await Promise.all([
+                buscarTabelaPaginada('requisicoes', filtroTimestamp('criado_em')),
+                buscarTabelaPaginada('emprestimos', filtroDate('data_emprestimo')),
+                buscarTabelaPaginada('ajustes_estoque', filtroDate('data_ajuste')),
+                buscarTabelaPaginada('coletas_mac', filtroDate('data_coleta'))
+            ]);
+
+            const idsAjustesJaIncluidos = new Set(ajustesBase.map(a => a.id));
+            const idsAjustesFaltantes = [...new Set(coletas_mac.map(c => c.ajuste_estoque_id).filter(id => id && !idsAjustesJaIncluidos.has(id)))];
+            const ajustesExtras = await buscarPorIdsEmLote('ajustes_estoque', 'id', idsAjustesFaltantes);
+            const ajustes_estoque = [...ajustesBase, ...ajustesExtras];
+
+            const reqIds = requisicoes.map(r => r.id);
+            const empIds = emprestimos.map(em => em.id);
+            const [requisicao_itens, requisicao_divergencias, emprestimo_itens] = await Promise.all([
+                buscarPorIdsEmLote('requisicao_itens', 'requisicao_id', reqIds),
+                buscarPorIdsEmLote('requisicao_divergencias', 'requisicao_id', reqIds),
+                buscarPorIdsEmLote('emprestimo_itens', 'emprestimo_id', empIds)
+            ]);
+
+            const logs_auditoria = incluirLogs
+                ? await buscarTabelaPaginada('logs_auditoria', filtroTimestamp('criado_em'))
+                : [];
+
+            const storage = incluirBuckets
+                ? await exportarArquivosBuckets(dataIni, dataFim)
+                : {};
+
+            const backupObj = {
+                versao_backup: '1.1',
+                sistema: 'Smart CNX',
+                gerado_em: new Date().toISOString(),
+                gerado_por: nomeUsuarioLogado,
+                periodo: {
+                    data_inicial: dataIni || null,
+                    data_final: dataFim || null,
+                    incluir_logs: incluirLogs,
+                    incluir_buckets: incluirBuckets
+                },
+                tabelas: {
+                    unidades,
+                    cargos,
+                    produtos,
+                    almoxarifados,
+                    usuarios,
+                    usuario_almoxarifados,
+                    configuracoes_sistema,
+                    requisicoes,
+                    requisicao_itens,
+                    requisicao_divergencias,
+                    emprestimos,
+                    emprestimo_itens,
+                    ajustes_estoque,
+                    coletas_mac,
+                    logs_auditoria
+                },
+                storage
+            };
+
+            // Nomenclatura padronizada do arquivo
+            let nomeArquivo = 'Backup Total.json';
+            let periodoLabel = 'Backup Total';
+            if (dataIni || dataFim) {
+                const iniBr = dataIni ? formatarDataBR(dataIni) : 'Início';
+                const fimBr = dataFim ? formatarDataBR(dataFim) : formatarDataBR(new Date().toISOString());
+                periodoLabel = `${iniBr} a ${fimBr}`;
+                nomeArquivo = `Backup Completo ${iniBr.replace(/\//g, '-')} a ${fimBr.replace(/\//g, '-')}.json`;
+            }
+
+            const totalRegistros = Object.values(backupObj.tabelas).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+            const totalArquivos = Object.values(storage).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+
+            const blob = new Blob([JSON.stringify(backupObj, null, 2)], { type: 'application/json;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = nomeArquivo;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            // Salva data e período do último backup completo
+            try {
+                historicoBackups.completo = {
+                    data: new Date().toISOString(),
+                    periodo_label: periodoLabel,
+                    usuario: nomeUsuarioLogado
+                };
+                await salvarConfigChave('backup_historico', historicoBackups);
+                atualizarLabelUltimoBackupCompleto();
+            } catch (err) {
+                console.warn('Não foi possível salvar histórico do backup completo:', err);
+            }
+
+            const infoArqs = incluirBuckets ? ` e ${totalArquivos} arquivo(s) de buckets` : '';
+            window.appAlert('Backup Gerado', `Arquivo <strong>${nomeArquivo}</strong> baixado com sucesso (${totalRegistros} registros${infoArqs}).`, 'success', 4500);
+        } catch (err) {
+            console.error('Erro ao gerar backup JSON:', err);
+            window.appAlert('Erro no Backup', err.message || 'Não foi possível gerar o arquivo de backup.', 'error', 5000);
+        } finally {
+            liberarBotoes();
+        }
+    });
+
+    moduloContent.querySelector('#btn-cfg-bkp-simular-json')?.addEventListener('click', () => {
+        if (!isAdmin) {
+            window.appAlert('Acesso Negado', 'Apenas administradores podem simular ou restaurar backups completos.', 'error');
+            return;
+        }
+        modoImportJson = 'dry_run';
+        moduloContent.querySelector('#cfg-input-import-json')?.click();
+    });
+
+    moduloContent.querySelector('#btn-cfg-bkp-restaurar-json')?.addEventListener('click', async () => {
+        if (!isAdmin) {
+            window.appAlert('Acesso Negado', 'Apenas administradores podem restaurar backups completos.', 'error');
+            return;
+        }
+        const conf = await window.appConfirm(
+            'Restaurar Backup Completo (JSON)',
+            'Recomendamos executar primeiro a <strong>Simulação</strong>.<br><br>A restauração roda em transação única (se ocorrer qualquer erro, nada é alterado). Deseja selecionar o arquivo JSON?',
+            'warning',
+            'Sim, selecionar JSON',
+            'Cancelar'
+        );
+        if (!conf) return;
+        modoImportJson = 'real';
+        moduloContent.querySelector('#cfg-input-import-json')?.click();
+    });
+
+    moduloContent.querySelector('#cfg-input-import-json')?.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+
+        const isDryRun = modoImportJson === 'dry_run';
+        let liberarBotoes = null;
+
+        try {
+            const texto = await file.text();
+            const json = JSON.parse(texto);
+            const tabelas = json?.tabelas;
+            const storage = json?.storage || {};
+
+            if (!tabelas || typeof tabelas !== 'object') {
+                window.appAlert('Arquivo Inválido', 'Este arquivo não é um backup válido do Smart CNX.', 'error');
+                return;
+            }
+
+            const resumoArquivo = Object.entries(tabelas)
+                .filter(([, arr]) => Array.isArray(arr) && arr.length > 0)
+                .map(([nome, arr]) => `• <strong>${nome}</strong>: ${arr.length}`);
+
+            Object.entries(storage).forEach(([bucket, arr]) => {
+                if (Array.isArray(arr) && arr.length > 0) {
+                    resumoArquivo.push(`• <strong>bucket:${bucket}</strong>: ${arr.length} arquivo(s)`);
+                }
+            });
+
+            if (!isDryRun) {
+                const conf1 = await window.appConfirm(
+                    'Conferência do Backup (Passo 1 de 2)',
+                    `Arquivo: <strong>${file.name}</strong><br>Período: <strong>${json.periodo?.data_inicial ? formatarDataBR(json.periodo.data_inicial) : 'Início'} até ${json.periodo?.data_final ? formatarDataBR(json.periodo.data_final) : 'Hoje'}</strong><br><br><div style="max-height:150px; overflow-y:auto; text-align:left; font-size:0.75rem; background:#f8fafc; padding:8px; border-radius:4px; border:1px solid #e2e8f0;">${resumoArquivo.join('<br>') || 'Nenhum registro.'}</div><br>Deseja prosseguir com a restauração?`,
+                    'warning',
+                    'Sim, prosseguir',
+                    'Cancelar'
+                );
+                if (!conf1) return;
+
+                const palavra = await abrirPromptPersonalizado(
+                    'Confirmação Final de Restauração',
+                    `Esta operação gravará os dados do backup diretamente no banco em produção.<br>Digite exatamente <strong style="color:#dc2626; font-family:monospace;">RESTAURAR</strong> para confirmar:`,
+                    'RESTAURAR',
+                    true
+                );
+                if (String(palavra || '').trim().toUpperCase() !== 'RESTAURAR') {
+                    window.appAlert('Restauração Cancelada', 'Nenhuma alteração foi feita no banco de dados.', 'info');
+                    return;
+                }
+            }
+
+            liberarBotoes = iniciarOperacaoBotoesBackup(
+                isDryRun ? '#btn-cfg-bkp-simular-json' : '#btn-cfg-bkp-restaurar-json',
+                isDryRun ? 'Simulando...' : 'Restaurando...'
+            );
+
+            const { data, error } = await window.db.rpc('restaurar_backup_json', {
+                p_backup: { tabelas },
+                p_dry_run: isDryRun
+            });
+
+            if (error) throw error;
+
+            const comparativoFinal = Array.isArray(data?.comparativo) ? [...data.comparativo] : [];
+
+            // Compara (e restaura se não for simulação) os arquivos de cada bucket presente no JSON
+            for (const [bucket, arquivos] of Object.entries(storage)) {
+                if (!Array.isArray(arquivos) || arquivos.length === 0) continue;
+                const { data: listaAtual } = await window.db.storage.from(bucket).list('', { limit: 1000 });
+                const nomesAtuais = new Set((listaAtual || []).filter(f => f.name && f.name !== '.emptyFolderPlaceholder').map(f => f.name));
+
+                const novosArq = arquivos.filter(a => a?.name && !nomesAtuais.has(a.name)).length;
+                const existArq = arquivos.filter(a => a?.name && nomesAtuais.has(a.name)).length;
+
+                comparativoFinal.push({
+                    tabela: `bucket:${bucket}`,
+                    banco: nomesAtuais.size,
+                    backup: arquivos.length,
+                    novos: novosArq,
+                    existentes: existArq
+                });
+            }
+
+            if (!isDryRun && Object.keys(storage).length > 0) {
+                await restaurarArquivosBuckets(storage);
+            }
+
+            exibirModalResultadoBackup({
+                sucesso: true,
+                isDryRun,
+                titulo: isDryRun ? 'Resultado da Simulação' : 'Resultado da Restauração',
+                subtitulo: data?.mensagem || 'Operação concluída com sucesso.',
+                comparativo: comparativoFinal
+            });
+        } catch (err) {
+            console.error('Erro ao processar backup JSON:', err);
+            exibirModalResultadoBackup({
+                sucesso: false,
+                isDryRun,
+                titulo: isDryRun ? 'Falha na Simulação' : 'Falha na Restauração',
+                subtitulo: 'Nenhuma alteração foi gravada no banco de dados (rollback automático).',
+                erroDetalhe: err?.message || String(err)
+            });
+        } finally {
+            if (typeof liberarBotoes === 'function') liberarBotoes();
+        }
+    });    
+
     // ================= ABA 7: SOBRE + CONTADOR SUPABASE =================
     function formatarBytes(bytes) {
         if (!bytes || bytes <= 0) return '0 B';
@@ -1399,20 +2154,50 @@
         const LIMITE_DB = 500 * 1024 * 1024;
         const LIMITE_ST = 1024 * 1024 * 1024;
 
+        const btnRefresh = moduloContent.querySelector('#btn-cfg-atualizar-stats');
+        const refreshIcon = btnRefresh?.querySelector('.refresh-icon');
+        const elTabelas = moduloContent.querySelector('#stat-total-tabelas');
+        const elArquivos = moduloContent.querySelector('#stat-total-arquivos');
+        const elDbUsado = moduloContent.querySelector('#stat-db-usado');
+        const elDbDisp = moduloContent.querySelector('#stat-db-disp');
+        const elDbPct = moduloContent.querySelector('#stat-db-pct');
+        const elDbBar = moduloContent.querySelector('#stat-db-bar');
+        const elStUsado = moduloContent.querySelector('#stat-st-usado');
+        const elStDisp = moduloContent.querySelector('#stat-st-disp');
+        const elStPct = moduloContent.querySelector('#stat-st-pct');
+        const elStBar = moduloContent.querySelector('#stat-st-bar');
+
+        const spinnerHtml = typeof window.getCnxLoader === 'function'
+            ? window.getCnxLoader('sm')
+            : `<i data-lucide="loader-2" class="lucide-spin" style="width: 16px; height: 16px; display: inline-block;"></i>`;
+
+        if (btnRefresh) btnRefresh.disabled = true;
+        if (refreshIcon) refreshIcon.classList.add('lucide-spin');
+        if (elTabelas) elTabelas.innerHTML = spinnerHtml;
+        if (elArquivos) elArquivos.innerHTML = spinnerHtml;
+        if (elDbUsado) elDbUsado.innerText = 'Carregando...';
+        if (elDbDisp) elDbDisp.innerText = '...';
+        if (elDbPct) elDbPct.innerText = '...';
+        if (elStUsado) elStUsado.innerText = 'Carregando...';
+        if (elStDisp) elStDisp.innerText = '...';
+        if (elStPct) elStPct.innerText = '...';
+        lucide.createIcons();
+
         try {
             const { data: dbStats, error: rpcErr } = await window.db.rpc('get_db_stats');
             if (!rpcErr && dbStats) {
                 const dbBytes = Number(dbStats.db_bytes) || 0;
                 const dbPct = Math.min((dbBytes / LIMITE_DB) * 100, 100);
-                moduloContent.querySelector('#stat-total-tabelas').innerText = dbStats.total_tabelas ?? '-';
-                moduloContent.querySelector('#stat-db-usado').innerText = formatarBytes(dbBytes);
-                moduloContent.querySelector('#stat-db-disp').innerText = formatarBytes(Math.max(LIMITE_DB - dbBytes, 0));
-                moduloContent.querySelector('#stat-db-pct').innerText = `${dbPct.toFixed(1)}%`;
-                moduloContent.querySelector('#stat-db-bar').style.width = `${dbPct}%`;
+                if (elTabelas) elTabelas.innerText = dbStats.total_tabelas ?? '-';
+                if (elDbUsado) elDbUsado.innerText = formatarBytes(dbBytes);
+                if (elDbDisp) elDbDisp.innerText = formatarBytes(Math.max(LIMITE_DB - dbBytes, 0));
+                if (elDbPct) elDbPct.innerText = `${dbPct.toFixed(1)}%`;
+                if (elDbBar) elDbBar.style.width = `${dbPct}%`;
             } else {
-                moduloContent.querySelector('#stat-total-tabelas').innerText = TABELAS_BACKUP.length;
-                moduloContent.querySelector('#stat-db-usado').innerText = 'Execute o SQL RPC';
-                moduloContent.querySelector('#stat-db-disp').innerText = '500 MB';
+                if (elTabelas) elTabelas.innerText = TABELAS_BACKUP.length;
+                if (elDbUsado) elDbUsado.innerText = 'Execute o SQL RPC';
+                if (elDbDisp) elDbDisp.innerText = '500 MB';
+                if (elDbPct) elDbPct.innerText = '0%';
             }
 
             const buckets = ['requisicoes-assinaturas', 'emprestimos-assinaturas', 'avatar_usuario'];
@@ -1429,20 +2214,25 @@
             }
 
             const stPct = Math.min((totalBytesSt / LIMITE_ST) * 100, 100);
-            moduloContent.querySelector('#stat-total-arquivos').innerText = totalArquivos;
-            moduloContent.querySelector('#stat-st-usado').innerText = formatarBytes(totalBytesSt);
-            moduloContent.querySelector('#stat-st-disp').innerText = formatarBytes(Math.max(LIMITE_ST - totalBytesSt, 0));
-            moduloContent.querySelector('#stat-st-pct').innerText = `${stPct.toFixed(2)}%`;
-            moduloContent.querySelector('#stat-st-bar').style.width = `${stPct}%`;
+            if (elArquivos) elArquivos.innerText = totalArquivos;
+            if (elStUsado) elStUsado.innerText = formatarBytes(totalBytesSt);
+            if (elStDisp) elStDisp.innerText = formatarBytes(Math.max(LIMITE_ST - totalBytesSt, 0));
+            if (elStPct) elStPct.innerText = `${stPct.toFixed(2)}%`;
+            if (elStBar) elStBar.style.width = `${stPct}%`;
         } catch (err) {
             console.error('Erro ao carregar estatísticas Supabase:', err);
+            if (elTabelas) elTabelas.innerText = '-';
+            if (elArquivos) elArquivos.innerText = '-';
+            if (elDbUsado) elDbUsado.innerText = 'Erro';
+            if (elStUsado) elStUsado.innerText = 'Erro';
+        } finally {
+            if (refreshIcon) refreshIcon.classList.remove('lucide-spin');
+            if (btnRefresh) btnRefresh.disabled = false;
         }
     }
 
     moduloContent.querySelector('#btn-cfg-atualizar-stats').addEventListener('click', () => {
-        const icon = moduloContent.querySelector('#btn-cfg-atualizar-stats .refresh-icon');
-        if (icon) icon.classList.add('lucide-spin');
-        carregarEstatisticasSupabase().finally(() => { if (icon) icon.classList.remove('lucide-spin'); });
+        carregarEstatisticasSupabase();
     });
 
     moduloContent.querySelector('#btn-cfg-copiar-link').addEventListener('click', async () => {

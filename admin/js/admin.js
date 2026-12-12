@@ -890,7 +890,7 @@ async function fazerLogout() {
     );
     if (!conf) return;
 
-    const overlay = window.exibirAnimacaoLogout('Encerrando sua sessão com segurança...');
+    window.exibirAnimacaoLogout('Encerrando sua sessão com segurança...');
 
     try {
         await Promise.all([
@@ -898,10 +898,7 @@ async function fazerLogout() {
             new Promise(resolve => setTimeout(resolve, 950))
         ]);
     } finally {
-        if (overlay) overlay.classList.add('fade-out');
-        setTimeout(() => {
-            window.location.replace('../index.html');
-        }, 220);
+        window.location.replace('../index.html');
     }
 }
 
@@ -2018,17 +2015,14 @@ window.restaurarJanela = function(rota) {
     async function encerrarSessaoPorInatividade() {
         fecharAvisoSessao();
         if (intervalChecagem) clearInterval(intervalChecagem);
-        const overlay = window.exibirAnimacaoLogout('Sessão expirada por inatividade...');
+        window.exibirAnimacaoLogout('Sessão expirada por inatividade...');
         try {
             await Promise.all([
                 window.db.auth.signOut(),
                 new Promise(resolve => setTimeout(resolve, 950))
             ]);
         } finally {
-            if (overlay) overlay.classList.add('fade-out');
-            setTimeout(() => {
-                window.location.replace('../index.html');
-            }, 220);
+            window.location.replace('../index.html');
         }
     }
 
@@ -2204,6 +2198,146 @@ window.renderizarTabelaScroll = function(tbody, lista, renderRowFn, options = {}
     renderizarProximoLote();
 };
 
+// ================= CONTROLE GLOBAL DE ESTADO "SALVANDO" (BOTÃO SALVAR + CANCELAR) =================
+(function setupEstadoSalvandoGlobal() {
+    if (!document.getElementById('style-cnx-btn-saving')) {
+        const style = document.createElement('style');
+        style.id = 'style-cnx-btn-saving';
+        style.textContent = `
+            .cnx-btn-saving {
+                position: relative !important;
+                overflow: hidden !important;
+                cursor: not-allowed !important;
+                opacity: 0.9 !important;
+                pointer-events: none !important;
+            }
+            .cnx-btn-saving::after {
+                content: '';
+                position: absolute;
+                inset: 0;
+                background: linear-gradient(
+                    110deg,
+                    transparent 25%,
+                    rgba(255, 255, 255, 0.28) 50%,
+                    transparent 75%
+                );
+                transform: translateX(-100%);
+                animation: cnxBtnShimmer 1.2s ease-in-out infinite;
+                pointer-events: none;
+            }
+            .cnx-btn-cancel-locked {
+                opacity: 0.45 !important;
+                cursor: not-allowed !important;
+                pointer-events: none !important;
+            }
+            @keyframes cnxBtnShimmer {
+                to { transform: translateX(100%); }
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function ehBotaoSalvar(el) {
+        if (!el || el.tagName !== 'BUTTON') return false;
+        if (el.classList.contains('btn-save')) return true;
+        const id = String(el.id || '').toLowerCase();
+        return id.includes('salvar') || id.includes('confirmar');
+    }
+
+    function alternarBotoesCancelarRelacionados(btnSalvar, bloquear) {
+        const container = btnSalvar.closest('.modal-box') || btnSalvar.closest('form') || btnSalvar.parentElement;
+        if (!container) return;
+
+        const seletoresCancelar = '.btn-cancel, .btn-close-modal, button[id*="cancel"], button[id*="fechar"]';
+        container.querySelectorAll(seletoresCancelar).forEach(btnCancel => {
+            if (btnCancel === btnSalvar) return;
+
+            if (bloquear) {
+                if (btnCancel.dataset.cnxLockPrevDisabled === undefined) {
+                    btnCancel.dataset.cnxLockPrevDisabled = btnCancel.disabled ? '1' : '0';
+                }
+                btnCancel.disabled = true;
+                btnCancel.classList.add('cnx-btn-cancel-locked');
+            } else {
+                const estavaDesabilitado = btnCancel.dataset.cnxLockPrevDisabled === '1';
+                btnCancel.disabled = estavaDesabilitado;
+                btnCancel.classList.remove('cnx-btn-cancel-locked');
+                delete btnCancel.dataset.cnxLockPrevDisabled;
+            }
+        });
+    }
+
+    function sincronizarEstadoBotaoSalvar(btn) {
+        if (!ehBotaoSalvar(btn)) return;
+
+        if (btn.disabled) {
+            btn.classList.add('cnx-btn-saving');
+            alternarBotoesCancelarRelacionados(btn, true);
+
+            // Se o módulo injetou <i data-lucide="loader-2">, converte imediatamente para o loader CNX
+            if (btn.querySelector('i[data-lucide="loader-2"]') && window.lucide) {
+                window.lucide.createIcons();
+            } else if (!btn.querySelector('.cnx-loader-dinamico')) {
+                // Caso o módulo apenas tenha dado disabled=true sem trocar o ícone, injeta o mini loader
+                btn.dataset.cnxOriginalHtml = btn.innerHTML;
+                const loaderHtml = typeof window.getCnxLoader === 'function'
+                    ? window.getCnxLoader('sm')
+                    : '';
+                btn.innerHTML = `${loaderHtml} <span>Salvando...</span>`;
+            }
+        } else {
+            btn.classList.remove('cnx-btn-saving');
+            alternarBotoesCancelarRelacionados(btn, false);
+
+            if (btn.dataset.cnxOriginalHtml !== undefined) {
+                btn.innerHTML = btn.dataset.cnxOriginalHtml;
+                delete btn.dataset.cnxOriginalHtml;
+                if (window.lucide) window.lucide.createIcons();
+            }
+        }
+    }
+
+    // Observa mudanças no atributo "disabled" em qualquer botão de salvar da aplicação
+    const observer = new MutationObserver((mutations) => {
+        mutations.forEach(m => {
+            if (m.type === 'attributes' && m.attributeName === 'disabled') {
+                sincronizarEstadoBotaoSalvar(m.target);
+            }
+        });
+    });
+
+    observer.observe(document.body, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['disabled']
+    });
+
+    // Utilitário opcional para usar em botões que ainda não gerenciam btn.disabled
+    window.comEstadoSalvando = async function(btnEl, asyncFn, textoCarregando = 'Salvando...') {
+        if (!btnEl || typeof asyncFn !== 'function') return;
+        if (btnEl.disabled || btnEl.dataset.cnxSavingLock === '1') return;
+
+        const htmlAnterior = btnEl.innerHTML;
+        btnEl.dataset.cnxSavingLock = '1';
+        btnEl.disabled = true;
+
+        const loaderHtml = typeof window.getCnxLoader === 'function'
+            ? window.getCnxLoader('sm')
+            : '';
+        btnEl.innerHTML = `${loaderHtml} <span>${textoCarregando}</span>`;
+
+        try {
+            return await asyncFn();
+        } finally {
+            delete btnEl.dataset.cnxSavingLock;
+            delete btnEl.dataset.cnxOriginalHtml;
+            btnEl.innerHTML = htmlAnterior;
+            btnEl.disabled = false;
+            if (window.lucide) window.lucide.createIcons();
+        }
+    };
+})();
+
 // ================= ANIMAÇÃO DE LOGOUT =================
 window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com segurança...') {
     if (!document.getElementById('style-cnx-logout-anim')) {
@@ -2226,10 +2360,6 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
             }
             #cnx-logout-overlay.show {
                 opacity: 1;
-            }
-            #cnx-logout-overlay.fade-out {
-                opacity: 0;
-                transition: opacity 0.25s ease;
             }
             .cnx-logout-stage {
                 position: relative;
