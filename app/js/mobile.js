@@ -641,7 +641,7 @@
 
     async function acionarVoltar(origemPopstate = false) {
         if (popupAberto || voltarEmAndamento) {
-            if (origemPopstate) window.history.pushState({ app: 'smart-cnx', view: viewAtual }, '');
+            if (origemPopstate) window.history.pushState({ app: 'smart-cnx', view: viewAtual, guard: true }, '');
             return;
         }
 
@@ -730,7 +730,19 @@
                 return;
             }
 
+            // Na tela inicial (home): trava o histórico antes de abrir a confirmação
             window.history.pushState({ app: 'smart-cnx', view: 'home', guard: true }, '');
+
+            const confirmarSaida = await mConfirm(
+                'Sair do Aplicativo',
+                'Deseja realmente sair e encerrar sua sessão no Smart CNX?',
+                'Sair'
+            );
+            if (confirmarSaida) {
+                await pararScanner();
+                await window.db.auth.signOut();
+                window.location.replace('../index.html');
+            }
         } finally {
             voltarEmAndamento = false;
         }
@@ -1728,7 +1740,8 @@
             const nome = i.produto_snapshot || (i.produtos ? `${fmtCod(i.produtos.codigo)} - ${i.produtos.descricao}` : 'Produto');
             const qtdAprov = i.qtd_aprovada;
             const qtdEnv = i.qtd_enviada;
-            const qtdPadraoRec = qtdEnv ?? qtdAprov ?? i.qtd_solicitada;
+            const isCortado = jaAprovada && qtdAprov !== null && qtdAprov !== undefined && Number(qtdAprov) === 0;
+            const qtdPadraoRec = isCortado ? 0 : (qtdEnv ?? qtdAprov ?? i.qtd_solicitada);
 
             const partesQtd = [`Solicitado: ${i.qtd_solicitada}`];
             if (jaAprovada && qtdAprov !== null && qtdAprov !== undefined) {
@@ -1738,15 +1751,30 @@
                 partesQtd.push(`Enviado: ${qtdEnv}`);
             }
 
-            const ladoDireito = modoReceber
-                ? `<input type="number" class="m-input inp-qtd-rec" data-item-id="${i.id}" value="${qtdPadraoRec}" min="0" style="width:72px; text-align:center; padding:6px;">`
-                : (jaEnviada ? `<strong style="color:var(--cnx-blue); font-size:0.8rem; white-space:nowrap;">Rec: ${i.qtd_recebida ?? '-'}</strong>` : '');
+            const itemStyle = isCortado
+                ? 'background:#fef2f2; border-color:#fecaca; color:#b91c1c;'
+                : '';
+            const strikeStyle = isCortado
+                ? 'text-decoration:line-through; opacity:0.85; color:#b91c1c;'
+                : '';
+            const badgeCortado = isCortado
+                ? ` <span style="display:inline-block; text-decoration:none; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; padding:1px 6px; border-radius:4px; font-size:0.62rem; font-weight:800; margin-left:4px; vertical-align:middle;">CORTADO</span>`
+                : '';
+
+            let ladoDireito = '';
+            if (modoReceber) {
+                ladoDireito = isCortado
+                    ? `<input type="hidden" class="inp-qtd-rec" data-item-id="${i.id}" value="0"><strong style="color:#b91c1c; font-size:0.8rem; white-space:nowrap; ${strikeStyle}">Rec: 0</strong>`
+                    : `<input type="number" class="m-input inp-qtd-rec" data-item-id="${i.id}" value="${qtdPadraoRec}" min="0" style="width:72px; text-align:center; padding:6px;">`;
+            } else if (jaEnviada) {
+                ladoDireito = `<strong style="color:${isCortado ? '#b91c1c' : 'var(--cnx-blue)'}; font-size:0.8rem; white-space:nowrap; ${strikeStyle}">Rec: ${isCortado ? '0' : (i.qtd_recebida ?? '-')}</strong>`;
+            }
 
             return `
-                <div class="m-lote-item">
+                <div class="m-lote-item" style="${itemStyle}">
                     <div style="flex:1; min-width:0;">
-                        <strong>${nome}</strong>
-                        <small>${partesQtd.join(' | ')}</small>
+                        <strong style="display:inline; ${strikeStyle}">${nome}</strong>${badgeCortado}
+                        <small style="display:block; ${strikeStyle}">${partesQtd.join(' | ')}</small>
                     </div>
                     ${ladoDireito}
                 </div>

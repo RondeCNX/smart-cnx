@@ -837,3 +837,12 @@ body, html {
 .m-pass-masked {
     -webkit-text-security: disc;
 }
+
+#btn-fab-acoes {
+    background: var(--cnx-blue) !important;
+    box-shadow: 0 4px 12px rgba(0, 43, 91, 0.35) !important;
+}
+
+#btn-fab-acoes:active {
+    background: #001f42 !important;
+}

@@ -967,31 +967,57 @@
         if (!item) return;
 
         if (modoForm === 'aprovar') {
-            const conf = await window.appConfirm('Cortar Item', `Deseja realmente remover o item ${item.codigo} do pedido?`, 'warning');
+            const conf = await window.appConfirm('Cortar Item', `Deseja realmente cortar o item ${item.codigo} do pedido?`, 'warning');
             if (!conf) return;
 
             const motivo = await window.appCustomPrompt('Justificativa de Corte', `Informe o motivo para cortar o item ${item.codigo} da separação:`);
             if (motivo === null) return;
             if (motivo.trim() === '') { window.appAlert('Atenção', 'É obrigatório informar o motivo do corte.', 'warning'); return; }
+
             inObs.value = (inObs.value ? inObs.value + '\n' : '') + `[ITEM CORTADO - ${item.codigo}]: ${motivo.toUpperCase()}`;
+            item.cortado = true;
+            item.qtd_aprovada = 0;
+            item.marcadoParaJustificar = false;
+            formFoiAlterado = true;
+            renderizarItensRequisicao();
+            return;
         }
 
-        if (item.id) itensRemovidosDB.push(item.id); 
-        
+        if (item.id) itensRemovidosDB.push(item.id);
         itensReqCache = itensReqCache.filter(x => x.produto_id !== prodId);
         formFoiAlterado = true;
         renderizarItensRequisicao();
     };
 
+    window.restaurarItemReq = function(prodId) {
+        const item = itensReqCache.find(x => x.produto_id === prodId);
+        if (!item) return;
+
+        item.cortado = false;
+        item.qtd_aprovada = item.qtd_solicitada;
+        item.marcadoParaJustificar = false;
+        formFoiAlterado = true;
+        renderizarItensRequisicao();
+    };
+
     function calcularTotaisItens() {
-        if(lblTotalTipos) lblTotalTipos.innerText = itensReqCache.length;
+        const isItemCortado = (i) => Boolean(i.cortado) || (i.qtd_aprovada !== null && i.qtd_aprovada !== undefined && Number(i.qtd_aprovada) === 0);
+        const itensAtivos = itensReqCache.filter(i => !isItemCortado(i));
+
+        if (lblTotalTipos) lblTotalTipos.innerText = itensAtivos.length;
         let soma = 0;
-        itensReqCache.forEach(i => {
-            if (modoForm === 'novo' || modoForm === 'editar') soma += (parseFloat(i.qtd_solicitada) || 0);
-            else if (modoForm === 'aprovar' || modoForm === 'despachar' || modoForm === 'visualizar') soma += (parseFloat(i.qtd_aprovada) || parseFloat(i.qtd_solicitada) || 0);
-            else if (modoForm === 'receber') soma += (parseFloat(i.qtd_recebida) || parseFloat(i.qtd_enviada) || 0);
+        itensAtivos.forEach(i => {
+            if (modoForm === 'novo' || modoForm === 'editar') {
+                soma += (parseFloat(i.qtd_solicitada) || 0);
+            } else if (modoForm === 'aprovar' || modoForm === 'despachar' || modoForm === 'visualizar') {
+                const qtdBase = (i.qtd_aprovada !== null && i.qtd_aprovada !== undefined) ? i.qtd_aprovada : i.qtd_solicitada;
+                soma += (parseFloat(qtdBase) || 0);
+            } else if (modoForm === 'receber') {
+                const qtdBase = (i.qtd_recebida !== null && i.qtd_recebida !== undefined) ? i.qtd_recebida : i.qtd_enviada;
+                soma += (parseFloat(qtdBase) || 0);
+            }
         });
-        if(lblSomaGeral) lblSomaGeral.innerText = soma;
+        if (lblSomaGeral) lblSomaGeral.innerText = soma;
     }
 
     function renderizarItensRequisicao() {
@@ -1002,37 +1028,62 @@
             return;
         }
 
+        const colAprovVisivel = moduloContent.querySelector('.col-aprov').style.display !== 'none';
+        const colRecebVisivel = moduloContent.querySelector('.col-receb').style.display !== 'none';
+
         tbodyItens.innerHTML = itensReqCache.map(i => {
+            const isCortado = Boolean(i.cortado) || (i.qtd_aprovada !== null && i.qtd_aprovada !== undefined && Number(i.qtd_aprovada) === 0);
+
+            const trStyle = isCortado
+                ? 'border-bottom: 1px solid #fecaca; background: #fef2f2; color: #b91c1c;'
+                : 'border-bottom: 1px solid #f1f5f9;';
+            const strikeStyle = isCortado ? 'text-decoration: line-through; opacity: 0.85;' : '';
+            const badgeCortado = isCortado
+                ? ` <span style="display:inline-block; text-decoration:none; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; padding:1px 6px; border-radius:4px; font-size:0.62rem; font-weight:800; margin-left:6px;">CORTADO</span>`
+                : '';
+
             let acaoHtml = `<td style="display:none;"></td>`;
-            if (modoForm === 'novo' || modoForm === 'editar' || modoForm === 'aprovar') {
-                acaoHtml = `<td style="padding: 0.5rem; text-align: center;"><button type="button" onclick="window.removerItemReq('${i.produto_id}')" style="background:none; border:none; color:#ef4444; cursor:pointer;" title="Excluir/Cortar Item"><i data-lucide="trash-2" style="width: 14px;"></i></button></td>`;
+            if (modoForm === 'novo' || modoForm === 'editar') {
+                acaoHtml = `<td style="padding: 0.5rem; text-align: center;"><button type="button" onclick="window.removerItemReq('${i.produto_id}')" style="background:none; border:none; color:#ef4444; cursor:pointer;" title="Excluir Item"><i data-lucide="trash-2" style="width: 14px;"></i></button></td>`;
+            } else if (modoForm === 'aprovar') {
+                acaoHtml = isCortado
+                    ? `<td style="padding: 0.5rem; text-align: center;"><button type="button" onclick="window.restaurarItemReq('${i.produto_id}')" style="background:none; border:none; color:#16a34a; cursor:pointer;" title="Desfazer Corte (Restaurar Item)"><i data-lucide="rotate-ccw" style="width: 14px;"></i></button></td>`
+                    : `<td style="padding: 0.5rem; text-align: center;"><button type="button" onclick="window.removerItemReq('${i.produto_id}')" style="background:none; border:none; color:#ef4444; cursor:pointer;" title="Cortar Item"><i data-lucide="trash-2" style="width: 14px;"></i></button></td>`;
             }
 
-            let solHtml = `<td style="padding: 0.5rem; text-align: center; font-weight: 800;">${i.qtd_solicitada}</td>`;
+            let solHtml = `<td style="padding: 0.5rem; text-align: center; font-weight: 800; ${strikeStyle}">${i.qtd_solicitada}</td>`;
             if (modoForm === 'novo' || modoForm === 'editar') {
                 solHtml = `<td style="padding: 0.5rem; text-align: center;"><input type="number" class="in-qtd-inline input-standard" data-prodid="${i.produto_id}" data-campo="solicitada" value="${i.qtd_solicitada}" min="1" style="width: 70px; padding: 4px; text-align: center; border: 1px solid #cbd5e1; font-weight:800;"></td>`;
             }
 
             let aprovHtml = `<td style="display:none;"></td>`;
             if (modoForm === 'aprovar') {
-                const valAprov = i.qtd_aprovada !== null ? i.qtd_aprovada : i.qtd_solicitada; 
-                aprovHtml = `<td style="padding: 0.5rem; text-align: center;"><input type="number" class="in-qtd-inline input-standard" data-prodid="${i.produto_id}" data-campo="aprovada" value="${valAprov}" min="0" style="width: 70px; padding: 4px; text-align: center; border: 1px solid #f97316; font-weight:800; color:#ea580c;"></td>`;
-            } else if (moduloContent.querySelector('.col-aprov').style.display !== 'none') {
-                aprovHtml = `<td style="padding: 0.5rem; text-align: center; font-weight:700; color:#ea580c;">${i.qtd_aprovada !== null ? i.qtd_aprovada : '-'}</td>`;
+                if (isCortado) {
+                    aprovHtml = `<td style="padding: 0.5rem; text-align: center; font-weight: 800; color: #b91c1c; ${strikeStyle}">0</td>`;
+                } else {
+                    const valAprov = i.qtd_aprovada !== null ? i.qtd_aprovada : i.qtd_solicitada;
+                    aprovHtml = `<td style="padding: 0.5rem; text-align: center;"><input type="number" class="in-qtd-inline input-standard" data-prodid="${i.produto_id}" data-campo="aprovada" value="${valAprov}" min="0" style="width: 70px; padding: 4px; text-align: center; border: 1px solid #f97316; font-weight:800; color:#ea580c;"></td>`;
+                }
+            } else if (colAprovVisivel) {
+                aprovHtml = `<td style="padding: 0.5rem; text-align: center; font-weight:700; color:${isCortado ? '#b91c1c' : '#ea580c'}; ${strikeStyle}">${i.qtd_aprovada !== null ? i.qtd_aprovada : '-'}</td>`;
             }
 
             let recebHtml = `<td style="display:none;"></td>`;
             if (modoForm === 'receber') {
-                const valReceb = i.qtd_recebida !== null ? i.qtd_recebida : i.qtd_enviada; 
-                recebHtml = `<td style="padding: 0.5rem; text-align: center;"><input type="number" class="in-qtd-inline input-standard" data-prodid="${i.produto_id}" data-campo="recebida" value="${valReceb}" min="0" style="width: 70px; padding: 4px; text-align: center; border: 1px solid #16a34a; font-weight:800; color:#16a34a;"></td>`;
-            } else if (moduloContent.querySelector('.col-receb').style.display !== 'none') {
-                recebHtml = `<td style="padding: 0.5rem; text-align: center; font-weight:700; color:#16a34a;">${i.qtd_recebida !== null ? i.qtd_recebida : '-'}</td>`;
+                if (isCortado) {
+                    recebHtml = `<td style="padding: 0.5rem; text-align: center; font-weight: 800; color: #b91c1c; ${strikeStyle}">0</td>`;
+                } else {
+                    const valReceb = i.qtd_recebida !== null ? i.qtd_recebida : i.qtd_enviada;
+                    recebHtml = `<td style="padding: 0.5rem; text-align: center;"><input type="number" class="in-qtd-inline input-standard" data-prodid="${i.produto_id}" data-campo="recebida" value="${valReceb}" min="0" style="width: 70px; padding: 4px; text-align: center; border: 1px solid #16a34a; font-weight:800; color:#16a34a;"></td>`;
+                }
+            } else if (colRecebVisivel) {
+                recebHtml = `<td style="padding: 0.5rem; text-align: center; font-weight:700; color:${isCortado ? '#b91c1c' : '#16a34a'}; ${strikeStyle}">${isCortado ? '0' : (i.qtd_recebida !== null ? i.qtd_recebida : '-')}</td>`;
             }
 
             return `
-            <tr style="border-bottom: 1px solid #f1f5f9;">
-                <td style="padding: 0.5rem; font-weight:700;">${i.codigo}</td>
-                <td style="padding: 0.5rem;">${i.descricao}</td>
+            <tr style="${trStyle}">
+                <td style="padding: 0.5rem; font-weight:700; ${strikeStyle}">${i.codigo}</td>
+                <td style="padding: 0.5rem;"><span style="${strikeStyle}">${i.descricao}</span>${badgeCortado}</td>
                 ${solHtml}
                 ${aprovHtml}
                 ${recebHtml}
@@ -1138,23 +1189,28 @@
     }
 
     async function aprovarRequisicao() {
-        if (itensReqCache.length === 0) { window.appAlert('Atenção', 'A requisição não possui itens para aprovar. Rejeite-a ou cancele.', 'warning'); return; }
-        
+        const temItemAprovado = itensReqCache.some(i => {
+            const val = i.cortado ? 0 : (i.qtd_aprovada !== null ? Number(i.qtd_aprovada) : Number(i.qtd_solicitada));
+            return val > 0;
+        });
+
+        if (!temItemAprovado) {
+            window.appAlert('Atenção', 'Todos os itens foram cortados. Rejeite a requisição em vez de aprová-la.', 'warning');
+            return;
+        }
+
         try {
             await window.db.from('requisicoes').update({ status: 'APROVADA', usuario_atendente_id: usuarioLogadoId, observacoes_solicitacao: inObs.value }).eq('id', reqEmEdicaoId);
-            
-            if (itensRemovidosDB.length > 0) {
-                await window.db.from('requisicao_itens').delete().in('id', itensRemovidosDB);
-            }
 
             for (const i of itensReqCache) {
-                const valAprov = i.qtd_aprovada !== null ? i.qtd_aprovada : i.qtd_solicitada;
+                const valAprov = i.cortado ? 0 : (i.qtd_aprovada !== null ? i.qtd_aprovada : i.qtd_solicitada);
                 await window.db.from('requisicao_itens').update({ qtd_aprovada: valAprov }).eq('id', i.id);
             }
 
             formFoiAlterado = false;
             window.appAlert('Sucesso', 'Requisição aprovada. Já pode confirmar o envio.', 'success');
-            modalReq.style.display = 'none'; await buscarRequisicoes();
+            modalReq.style.display = 'none';
+            await buscarRequisicoes();
         } catch (e) { console.error(e); window.appAlert('Erro', 'Falha ao aprovar pedido.', 'error'); }
     }
     
@@ -1181,11 +1237,11 @@
         try {
             let divergencias = [];
             for (const i of itensReqCache) {
-                const qtdOrigem = i.qtd_aprovada !== null ? i.qtd_aprovada : i.qtd_solicitada;
-                const receb = i.qtd_recebida !== null ? i.qtd_recebida : qtdOrigem;
+                const qtdOrigem = i.qtd_aprovada !== null ? Number(i.qtd_aprovada) : Number(i.qtd_solicitada);
+                const receb = qtdOrigem === 0 ? 0 : (i.qtd_recebida !== null ? Number(i.qtd_recebida) : qtdOrigem);
                 await window.db.from('requisicao_itens').update({ qtd_recebida: receb }).eq('id', i.id);
 
-                if (Number(qtdOrigem) !== Number(receb)) {
+                if (qtdOrigem !== receb) {
                     divergencias.push({
                         requisicao_id: reqEmEdicaoId,
                         produto_id: i.produto_id,
@@ -1206,7 +1262,8 @@
             }
 
             formFoiAlterado = false;
-            modalReq.style.display = 'none'; await buscarRequisicoes();
+            modalReq.style.display = 'none';
+            await buscarRequisicoes();
         } catch (e) { console.error(e); window.appAlert('Erro', 'Falha ao processar recebimento.', 'error'); }
     }
 
