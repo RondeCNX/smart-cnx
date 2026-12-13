@@ -647,12 +647,16 @@
                             avatarSrc = userInfo.avatar_url;
                         }
 
+                        const isMobileLogin = window.innerWidth <= BREAKPOINT_MOBILE;
                         await window.db.from('logs_auditoria').insert([{
                             registro_id: authData.user.id,
                             tabela: 'usuarios',
                             acao: 'LOGIN',
                             usuario_id: authData.user.id,
-                            dados_novos: { evento: 'Acesso ao sistema' }
+                            dados_novos: {
+                                evento: 'Acesso ao sistema',
+                                dispositivo: isMobileLogin ? 'Mobile' : 'Desktop'
+                            }
                         }]);
                     }
 

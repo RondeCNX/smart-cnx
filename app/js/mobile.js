@@ -739,9 +739,7 @@
                 'Sair'
             );
             if (confirmarSaida) {
-                await pararScanner();
-                await window.db.auth.signOut();
-                window.location.replace('../index.html');
+                await executarLogoutMobile();
             }
         } finally {
             voltarEmAndamento = false;
@@ -1889,10 +1887,158 @@
     document.getElementById('btn-m-logout')?.addEventListener('click', async () => {
         const conf = await mConfirm('Sair', 'Deseja encerrar sua sessão?', 'Sair');
         if (!conf) return;
-        await pararScanner();
-        await window.db.auth.signOut();
-        window.location.replace('../index.html');
+        await executarLogoutMobile();
     });
+
+    // ================= ANIMAÇÃO DE LOGOUT (MOBILE) =================
+    function exibirAnimacaoLogoutMobile(subtitulo = 'Encerrando sua sessão com segurança...') {
+        if (!document.getElementById('style-cnx-logout-anim')) {
+            const style = document.createElement('style');
+            style.id = 'style-cnx-logout-anim';
+            style.textContent = `
+                #cnx-logout-overlay {
+                    position: fixed;
+                    inset: 0;
+                    z-index: 99999;
+                    background: radial-gradient(circle at center, rgba(0, 43, 91, 0.94) 0%, rgba(2, 16, 36, 0.98) 100%);
+                    backdrop-filter: blur(8px);
+                    -webkit-backdrop-filter: blur(8px);
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
+                    padding: 1.5rem;
+                    text-align: center;
+                    box-sizing: border-box;
+                    opacity: 0;
+                    transition: opacity 0.28s ease;
+                    user-select: none;
+                }
+                #cnx-logout-overlay.show {
+                    opacity: 1;
+                }
+                .cnx-logout-stage {
+                    position: relative;
+                    width: 96px;
+                    height: 96px;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    margin-bottom: 18px;
+                    transform: scale(0.88);
+                    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+                }
+                #cnx-logout-overlay.show .cnx-logout-stage {
+                    transform: scale(1);
+                }
+                .cnx-logout-ring-ext {
+                    position: absolute;
+                    inset: 0;
+                    border-radius: 50%;
+                    border: 3px solid rgba(255, 255, 255, 0.08);
+                    border-top-color: var(--cnx-orange);
+                    border-right-color: var(--cnx-orange);
+                    animation: cnxLogoutSpinCW 0.95s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+                }
+                .cnx-logout-ring-int {
+                    position: absolute;
+                    inset: 8px;
+                    border-radius: 50%;
+                    border: 2.5px solid rgba(255, 255, 255, 0.06);
+                    border-bottom-color: #38bdf8;
+                    border-left-color: #38bdf8;
+                    animation: cnxLogoutSpinCCW 0.8s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+                }
+                .cnx-logout-logo {
+                    width: 44px;
+                    height: 44px;
+                    object-fit: contain;
+                    filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.35));
+                    animation: cnxLogoutPulse 1.4s ease-in-out infinite;
+                }
+                .cnx-logout-title {
+                    color: #ffffff;
+                    font-size: 1.05rem;
+                    font-weight: 800;
+                    letter-spacing: 0.3px;
+                    margin: 0 0 4px 0;
+                }
+                .cnx-logout-sub {
+                    color: #cbd5e1;
+                    font-size: 0.78rem;
+                    font-weight: 500;
+                    margin: 0 0 18px 0;
+                }
+                .cnx-logout-bar {
+                    width: 180px;
+                    height: 3px;
+                    background: rgba(255, 255, 255, 0.12);
+                    border-radius: 99px;
+                    overflow: hidden;
+                }
+                .cnx-logout-bar-fill {
+                    width: 0%;
+                    height: 100%;
+                    background: linear-gradient(90deg, var(--cnx-orange), #fb923c);
+                    border-radius: 99px;
+                    animation: cnxLogoutProgress 0.9s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+                }
+                @keyframes cnxLogoutSpinCW {
+                    to { transform: rotate(360deg); }
+                }
+                @keyframes cnxLogoutSpinCCW {
+                    to { transform: rotate(-360deg); }
+                }
+                @keyframes cnxLogoutPulse {
+                    0%, 100% { transform: scale(0.95); opacity: 0.9; }
+                    50% { transform: scale(1.04); opacity: 1; }
+                }
+                @keyframes cnxLogoutProgress {
+                    from { width: 0%; }
+                    to { width: 100%; }
+                }
+            `;
+            document.head.appendChild(style);
+        }
+
+        const nomeCompleto = (usuario?.nome_completo || document.getElementById('m-footer-nome')?.innerText || '').trim();
+        const primeiroNome = nomeCompleto && nomeCompleto !== '-' && nomeCompleto !== 'Carregando...'
+            ? nomeCompleto.split(' ')[0]
+            : '';
+        const saudacao = primeiroNome ? `Até logo, ${primeiroNome}!` : 'Até logo!';
+
+        document.getElementById('cnx-logout-overlay')?.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'cnx-logout-overlay';
+        overlay.innerHTML = `
+            <div class="cnx-logout-stage">
+                <span class="cnx-logout-ring-ext"></span>
+                <span class="cnx-logout-ring-int"></span>
+                <img src="../assets/imagens/Logo.png" alt="CNX" class="cnx-logout-logo">
+            </div>
+            <h3 class="cnx-logout-title">${saudacao}</h3>
+            <p class="cnx-logout-sub">${subtitulo}</p>
+            <div class="cnx-logout-bar"><div class="cnx-logout-bar-fill"></div></div>
+        `;
+        document.body.appendChild(overlay);
+
+        requestAnimationFrame(() => overlay.classList.add('show'));
+        return overlay;
+    }
+
+    async function executarLogoutMobile(subtitulo = 'Encerrando sua sessão com segurança...') {
+        exibirAnimacaoLogoutMobile(subtitulo);
+        try {
+            await Promise.all([
+                pararScanner(),
+                window.db.auth.signOut(),
+                new Promise(resolve => setTimeout(resolve, 950))
+            ]);
+        } finally {
+            window.location.replace('../index.html');
+        }
+    }
 
     await inicializar();
 })();

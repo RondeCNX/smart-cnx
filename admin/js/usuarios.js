@@ -135,28 +135,52 @@
         tbodyUsuarios.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 2rem;"><i data-lucide="loader-2" class="lucide-spin" style="width:24px; color:var(--cnx-orange);"></i></td></tr>`;
         lucide.createIcons();
 
-        const { data, error } = await window.db.from('usuarios').select('*, cargos(nome)').order('nome_completo');
-        if (error) {
+        const [resUsers, resVincs, resLogins] = await Promise.all([
+            window.db.from('usuarios').select('*, cargos(nome)').order('nome_completo'),
+            window.db.from('usuario_almoxarifados').select('*'),
+            window.db.from('logs_auditoria')
+                .select('usuario_id, registro_id, criado_em, dados_novos')
+                .ilike('acao', 'login')
+                .order('criado_em', { ascending: false })
+                .limit(1000)
+        ]);
+
+        if (resUsers.error) {
             tbodyUsuarios.innerHTML = `<tr><td colspan="5" style="text-align:center; color:red;">Erro ao carregar dados.</td></tr>`;
             return;
         }
-        
-        usuariosRaw = data || [];
-        const { data: vinculos } = await window.db.from('usuario_almoxarifados').select('*');
-        
+
+        if (resLogins.error) {
+            console.warn('Erro ao buscar logs de login:', resLogins.error);
+        }
+
+        usuariosRaw = resUsers.data || [];
+        const vinculos = resVincs.data || [];
+
+        const mapaUltimoLogin = {};
+        (resLogins.data || []).forEach(l => {
+            const uid = String(l.usuario_id || l.registro_id || '').toLowerCase();
+            if (!uid || mapaUltimoLogin[uid]) return;
+            mapaUltimoLogin[uid] = {
+                criado_em: l.criado_em,
+                dispositivo: l.dados_novos?.dispositivo || null
+            };
+        });
+
         usuariosCompletos = usuariosRaw.map(u => {
-            const vincsUsr = vinculos ? vinculos.filter(v => v.usuario_id === u.id).map(v => v.almoxarifado_id) : [];
+            const vincsUsr = vinculos.filter(v => v.usuario_id === u.id).map(v => v.almoxarifado_id);
             const nomesVincs = almoxarifados.filter(a => vincsUsr.includes(a.id)).map(a => a.descricao).join(', ');
             return {
                 ...u,
                 cargoNome: u.cargos ? u.cargos.nome : 'Sem Cargo',
                 almoxarifadosIds: vincsUsr,
-                almoxarifadosNomes: u.acesso_todos_almoxarifados ? 'TODOS OS ALMOXARIFADOS (GESTÃO)' : (nomesVincs || 'NENHUM')
+                almoxarifadosNomes: u.acesso_todos_almoxarifados ? 'TODOS OS ALMOXARIFADOS (GESTÃO)' : (nomesVincs || 'NENHUM'),
+                ultimoLogin: mapaUltimoLogin[String(u.id).toLowerCase()] || null
             };
         });
 
         if (lblTotalGeral) lblTotalGeral.innerText = usuariosCompletos.length;
-        aplicarFiltrosEOrdenar(); 
+        aplicarFiltrosEOrdenar();
     }
 
     // ================= LÓGICA DE FILTROS =================
@@ -297,7 +321,45 @@
         renderizarGrid(listaFiltrada);
     }
 
+    function formatarTooltipLoginUsuario(u) {
+        let html = `<div style="font-weight: 800; color: var(--cnx-orange); margin-bottom: 6px; border-bottom: 1px solid #334155; padding-bottom: 4px; font-size: 0.76rem;">${u.nome_completo}</div>`;
+
+        if (!u.ultimoLogin || !u.ultimoLogin.criado_em) {
+            html += `<div style="color: #94a3b8; font-style: italic;">Nenhum acesso registrado.</div>`;
+            return html;
+        }
+
+        const dataHora = new Date(u.ultimoLogin.criado_em).toLocaleString('pt-BR');
+        const disp = u.ultimoLogin.dispositivo;
+        const badgeDisp = disp === 'Mobile'
+            ? `<span style="background: rgba(242, 101, 34, 0.2); color: #fdba74; border: 1px solid rgba(242, 101, 34, 0.45); padding: 1px 7px; border-radius: 4px; font-weight: 800; font-size: 0.68rem;">MOBILE</span>`
+            : disp === 'Desktop'
+                ? `<span style="background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); padding: 1px 7px; border-radius: 4px; font-weight: 800; font-size: 0.68rem;">DESKTOP</span>`
+                : `<span style="color: #94a3b8; font-style: italic;">Não identificado</span>`;
+
+        html += `
+            <div style="display: flex; flex-direction: column; gap: 5px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 14px;">
+                    <span style="color: #cbd5e1; font-weight: 700;">Último acesso:</span>
+                    <span style="color: #f8fafc; font-weight: 700;">${dataHora}</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 14px;">
+                    <span style="color: #cbd5e1; font-weight: 700;">Plataforma:</span>
+                    <span>${badgeDisp}</span>
+                </div>
+            </div>
+        `;
+        return html;
+    }
+
     function renderizarGrid(lista) {
+        if (!document.getElementById('usr-login-tooltip')) {
+            document.body.insertAdjacentHTML('beforeend', `
+                <div id="usr-login-tooltip" style="display: none; position: fixed; z-index: 12000; min-width: 240px; max-width: 340px; background: #0f172a; color: #f8fafc; padding: 0.7rem 0.9rem; border-radius: 8px; box-shadow: 0 15px 30px -5px rgba(0,0,0,0.35); font-size: 0.74rem; line-height: 1.45; pointer-events: none; border: 1px solid #334155;"></div>
+            `);
+        }
+        const tooltip = document.getElementById('usr-login-tooltip');
+
         window.renderizarTabelaScroll(tbodyUsuarios, lista, (u) => {
             const statusBadge = u.ativo 
                 ? `<span style="background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 4px; font-size: 0.65rem; font-weight: 800;">ATIVO</span>`
@@ -314,7 +376,7 @@
             }
             
             return `
-                <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.2s;" onmouseover="this.style.background='#fff7ed'" onmouseout="this.style.background='transparent'">
+                <tr class="usr-row-item" data-uid="${u.id}" style="border-bottom: 1px solid #f1f5f9; transition: background 0.2s;" onmouseover="this.style.background='#fff7ed'" onmouseout="this.style.background='transparent'">
                     <td style="padding: 0.6rem 1.25rem; font-weight: 700;">${u.nome_completo}</td>
                     <td style="padding: 0.6rem 1.25rem; color: var(--cnx-blue); font-weight: 600;">${u.cargoNome}</td>
                     <td style="padding: 0.6rem 1.25rem; color: #64748b; font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px;" title="${u.almoxarifadosNomes}">${u.almoxarifadosNomes}</td>
@@ -326,7 +388,43 @@
             `;
         }, {
             colspan: 5,
-            emptyMessage: 'Nenhum usuário corresponde aos filtros.'
+            emptyMessage: 'Nenhum usuário corresponde aos filtros.',
+            onBatchRendered: (tbodyEl) => {
+                tbodyEl.querySelectorAll('.usr-row-item:not([data-tooltip-bound])').forEach(tr => {
+                    tr.dataset.tooltipBound = '1';
+
+                    const posicionarTooltip = (e) => {
+                        if (!tooltip || tooltip.style.display === 'none') return;
+                        const margem = 12;
+                        const tipRect = tooltip.getBoundingClientRect();
+                        let left = e.clientX + 14;
+                        let top = e.clientY + 14;
+
+                        if (left + tipRect.width > window.innerWidth - margem) {
+                            left = e.clientX - tipRect.width - 14;
+                        }
+                        if (top + tipRect.height > window.innerHeight - margem) {
+                            top = e.clientY - tipRect.height - 14;
+                        }
+                        tooltip.style.left = `${Math.max(margem, left)}px`;
+                        tooltip.style.top = `${Math.max(margem, top)}px`;
+                    };
+
+                    tr.addEventListener('mouseenter', (e) => {
+                        const usr = usuariosCompletos.find(x => String(x.id) === String(tr.dataset.uid));
+                        if (!usr || !tooltip) return;
+                        tooltip.innerHTML = formatarTooltipLoginUsuario(usr);
+                        tooltip.style.display = 'block';
+                        posicionarTooltip(e);
+                    });
+
+                    tr.addEventListener('mousemove', posicionarTooltip);
+
+                    tr.addEventListener('mouseleave', () => {
+                        if (tooltip) tooltip.style.display = 'none';
+                    });
+                });
+            }
         });
     }
 
