@@ -1056,45 +1056,41 @@
                 return;
             }
 
-            const conf = await window.appConfirm('Salvar Lote', `Deseja gravar os <strong>${itensLote.length}</strong> equipamento(s) deste lote?`);
-            if (!conf) return;
+            await window.confirmarESalvarModal(modalColeta, {
+                titulo: 'Salvar Lote',
+                mensagem: `Deseja gravar os <strong>${itensLote.length}</strong> equipamento(s) deste lote?`,
+                tipo: 'info',
+                onSalvar: async () => {
+                    const btnSave = footerColeta.querySelector('#btn-salvar-form');
+                    if (btnSave) btnSave.disabled = true;
 
-            const btnSave = footerColeta.querySelector('#btn-salvar-form');
-            btnSave.disabled = true;
-            btnSave.innerHTML = `<i data-lucide="loader-2" class="lucide-spin" style="width:16px;"></i> Gravando Lote...`;
-            lucide.createIcons();
+                    try {
+                        const payloads = itensLote.map(item => ({
+                            almoxarifado_id: idAlmoxOrigem,
+                            almoxarifado_destino_id: idAlmoxDestino,
+                            numero_os: os,
+                            tipo_os: inTipoOs.value,
+                            data_coleta: d,
+                            produto_consumo_id: item.produto_consumo_id,
+                            mac: item.mac,
+                            numero_serie: item.numero_serie,
+                            observacoes: obs,
+                            usuario_estoquista_id: usuarioLogadoId,
+                            status: 'PENDENTE'
+                        }));
 
-            try {
-                const payloads = itensLote.map(item => ({
-                    almoxarifado_id: idAlmoxOrigem,
-                    almoxarifado_destino_id: idAlmoxDestino,
-                    numero_os: os,
-                    tipo_os: inTipoOs.value,
-                    data_coleta: d,
-                    produto_consumo_id: item.produto_consumo_id,
-                    mac: item.mac,
-                    numero_serie: item.numero_serie,
-                    observacoes: obs,
-                    usuario_estoquista_id: usuarioLogadoId,
-                    status: 'PENDENTE'
-                }));
+                        const { error } = await window.db.from('coletas_mac').insert(payloads);
+                        if (error) throw error;
 
-                const { error } = await window.db.from('coletas_mac').insert(payloads);
-                if (error) throw error;
-
-                formFoiAlterado = false;
-                itensLote = [];
-                window.appAlert("Sucesso", `${payloads.length} equipamento(s) registrados com sucesso!`, "success");
-                modalColeta.style.display = 'none';
-                await buscarColetas();
-            } catch (e) {
-                console.error(e);
-                window.appAlert("Erro", "Falha ao gravar o lote de coletas.", "error");
-            } finally {
-                btnSave.disabled = false;
-                btnSave.innerHTML = `<i data-lucide="save" style="width: 16px; color: white;"></i> <span>Salvar Lote (${itensLote.length})</span>`;
-                lucide.createIcons();
-            }
+                        formFoiAlterado = false;
+                        itensLote = [];
+                        window.appAlert("Sucesso", `${payloads.length} equipamento(s) registrados com sucesso!`, "success");
+                        await buscarColetas();
+                    } finally {
+                        if (btnSave) btnSave.disabled = false;
+                    }
+                }
+            });
             return;
         }
 
@@ -1125,46 +1121,45 @@
             mostrarToastColeta('Lembrete de Padrão', avisosPadrao.join('<br>'), 'warning', 6000);
         }
 
-        const conf = await window.appConfirm('Salvar Coleta', `Deseja gravar o registro do MAC ${mac}?`);
-        if(!conf) return;
+        await window.confirmarESalvarModal(modalColeta, {
+            titulo: 'Salvar Coleta',
+            mensagem: `Deseja gravar o registro do MAC ${mac}?`,
+            tipo: 'info',
+            onSalvar: async () => {
+                const btnSave = footerColeta.querySelector('#btn-salvar-form');
+                if (btnSave) btnSave.disabled = true;
 
-        const btnSave = footerColeta.querySelector('#btn-salvar-form');
-        btnSave.disabled = true; btnSave.innerHTML = `<i data-lucide="loader-2" class="lucide-spin" style="width:16px;"></i> Gravando...`;
-        lucide.createIcons();
+                try {
+                    const payload = {
+                        almoxarifado_id: idAlmoxOrigem,
+                        almoxarifado_destino_id: idAlmoxDestino,
+                        numero_os: os,
+                        tipo_os: inTipoOs.value,
+                        data_coleta: d,
+                        produto_consumo_id: prod,
+                        mac: mac,
+                        numero_serie: serie,
+                        observacoes: obs
+                    };
 
-        try {
-            const payload = {
-                almoxarifado_id: idAlmoxOrigem,
-                almoxarifado_destino_id: idAlmoxDestino,
-                numero_os: os,
-                tipo_os: inTipoOs.value,
-                data_coleta: d,
-                produto_consumo_id: prod,
-                mac: mac,
-                numero_serie: serie,
-                observacoes: obs
-            };
+                    if (modoForm === 'novo') {
+                        payload.usuario_estoquista_id = usuarioLogadoId;
+                        payload.status = 'PENDENTE';
+                        const { error } = await window.db.from('coletas_mac').insert([payload]);
+                        if (error) throw error;
+                    } else {
+                        const { error } = await window.db.from('coletas_mac').update(payload).eq('id', registroEmEdicaoId);
+                        if (error) throw error;
+                    }
 
-            if (modoForm === 'novo') {
-                payload.usuario_estoquista_id = usuarioLogadoId;
-                payload.status = 'PENDENTE';
-                const { error } = await window.db.from('coletas_mac').insert([payload]);
-                if (error) throw error;
-            } else {
-                const { error } = await window.db.from('coletas_mac').update(payload).eq('id', registroEmEdicaoId);
-                if (error) throw error;
+                    formFoiAlterado = false;
+                    window.appAlert("Sucesso", "Equipamento registrado com sucesso!", "success");
+                    await buscarColetas();
+                } finally {
+                    if (btnSave) btnSave.disabled = false;
+                }
             }
-
-            formFoiAlterado = false;
-            window.appAlert("Sucesso", `Equipamento registrado com sucesso!`, "success");
-            modalColeta.style.display = 'none';
-            await buscarColetas();
-        } catch (e) { console.error(e); window.appAlert("Erro", "Falha ao gravar coleta.", "error"); } 
-        finally {
-            btnSave.disabled = false;
-            btnSave.innerHTML = `<i data-lucide="save" style="width: 16px; color: white;"></i> <span>Salvar Coleta</span>`;
-            lucide.createIcons();
-        }
+        });
     }
 
     // ================= MODAL DE CONSULTA (LUPA) =================

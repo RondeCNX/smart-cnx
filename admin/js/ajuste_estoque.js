@@ -1089,7 +1089,8 @@
             const valErp = inErp.value.trim().toUpperCase();
             if (!valErp) {
                 window.appAlert("Atenção", "Você marcou um MAC mas não informou o Novo ID Patrimônio (ERP) na frente dele.", "warning");
-                inErp.focus(); return;
+                inErp.focus();
+                return;
             }
             macsParaAtualizar.push({
                 id_coleta: tr.dataset.coletaId,
@@ -1104,67 +1105,81 @@
             .map(tr => tr.dataset.coletaId)
             .filter(id => !idsSelecionados.has(id));
 
-        const conf = await window.appConfirm('Salvar Ajuste', `Deseja consolidar o lote com ${macsParaAtualizar.length} equipamento(s)?`);
-        if(!conf) return;
+        await window.confirmarESalvarModal(modalAjuste, {
+            titulo: 'Salvar Ajuste',
+            mensagem: `Deseja consolidar o lote com ${macsParaAtualizar.length} equipamento(s)?`,
+            tipo: 'info',
+            onSalvar: async () => {
+                const btnSave = footerAjuste.querySelector('#btn-salvar-form');
+                if (btnSave) btnSave.disabled = true;
 
-        const btnSave = footerAjuste.querySelector('#btn-salvar-form');
-        btnSave.disabled = true; btnSave.innerHTML = `<i data-lucide="loader-2" class="lucide-spin" style="width:16px;"></i> Gravando...`;
+                try {
+                    const payload = {
+                        almoxarifado_id: idAlmoxDestino,
+                        id_entrada_erp: entErp,
+                        id_inventario_erp: invErp,
+                        data_ajuste: dt,
+                        observacoes: inObs.value.trim().toUpperCase()
+                    };
 
-        try {
-            const payload = {
-                almoxarifado_id: idAlmoxDestino,
-                id_entrada_erp: entErp,
-                id_inventario_erp: invErp,
-                data_ajuste: dt,
-                observacoes: inObs.value.trim().toUpperCase()
-            };
+                    if (modoForm === 'novo') {
+                        payload.usuario_supervisor_id = usuarioLogadoId;
 
-            if (modoForm === 'novo') {
-                payload.usuario_supervisor_id = usuarioLogadoId;
-                
-                const { data: newAjuste, error: errAjuste } = await window.db.from('ajustes_estoque').insert([payload]).select('id').single();
-                if (errAjuste) throw errAjuste;
+                        const { data: newAjuste, error: errAjuste } = await window.db
+                            .from('ajustes_estoque')
+                            .insert([payload])
+                            .select('id')
+                            .single();
+                        if (errAjuste) throw errAjuste;
 
-                for (let item of macsParaAtualizar) {
-                    await window.db.from('coletas_mac').update({
-                        produto_patrimonio_erp: item.novo_id_erp,
-                        ajuste_estoque_id: newAjuste.id,
-                        ajuste_entrada: item.ajuste_entrada,
-                        ajuste_saida: item.ajuste_saida,
-                        status: 'AJUSTADO'
-                    }).eq('id', item.id_coleta);
-                }
-            } else {
-                const { error: errAjuste } = await window.db.from('ajustes_estoque').update(payload).eq('id', registroEmEdicaoId);
-                if (errAjuste) throw errAjuste;
+                        for (let item of macsParaAtualizar) {
+                            const { error: errMac } = await window.db.from('coletas_mac').update({
+                                produto_patrimonio_erp: item.novo_id_erp,
+                                ajuste_estoque_id: newAjuste.id,
+                                ajuste_entrada: item.ajuste_entrada,
+                                ajuste_saida: item.ajuste_saida,
+                                status: 'AJUSTADO'
+                            }).eq('id', item.id_coleta);
+                            if (errMac) throw errMac;
+                        }
+                    } else {
+                        const { error: errAjuste } = await window.db
+                            .from('ajustes_estoque')
+                            .update(payload)
+                            .eq('id', registroEmEdicaoId);
+                        if (errAjuste) throw errAjuste;
 
-                for (let item of macsParaAtualizar) {
-                    await window.db.from('coletas_mac').update({
-                        produto_patrimonio_erp: item.novo_id_erp,
-                        ajuste_estoque_id: registroEmEdicaoId,
-                        ajuste_entrada: item.ajuste_entrada,
-                        ajuste_saida: item.ajuste_saida,
-                        status: 'AJUSTADO'
-                    }).eq('id', item.id_coleta);
-                }
+                        for (let item of macsParaAtualizar) {
+                            const { error: errMac } = await window.db.from('coletas_mac').update({
+                                produto_patrimonio_erp: item.novo_id_erp,
+                                ajuste_estoque_id: registroEmEdicaoId,
+                                ajuste_entrada: item.ajuste_entrada,
+                                ajuste_saida: item.ajuste_saida,
+                                status: 'AJUSTADO'
+                            }).eq('id', item.id_coleta);
+                            if (errMac) throw errMac;
+                        }
 
-                if (macsParaDesvincular.length > 0) {
-                    await window.db.from('coletas_mac').update({
-                        produto_patrimonio_erp: null,
-                        ajuste_estoque_id: null,
-                        ajuste_entrada: null,
-                        ajuste_saida: null,
-                        status: 'PENDENTE'
-                    }).in('id', macsParaDesvincular);
+                        if (macsParaDesvincular.length > 0) {
+                            const { error: errDesv } = await window.db.from('coletas_mac').update({
+                                produto_patrimonio_erp: null,
+                                ajuste_estoque_id: null,
+                                ajuste_entrada: null,
+                                ajuste_saida: null,
+                                status: 'PENDENTE'
+                            }).in('id', macsParaDesvincular);
+                            if (errDesv) throw errDesv;
+                        }
+                    }
+
+                    formFoiAlterado = false;
+                    window.appAlert("Sucesso", "Lote salvo e configurações aplicadas!", "success");
+                    await buscarAjustes();
+                } finally {
+                    if (btnSave) btnSave.disabled = false;
                 }
             }
-
-            formFoiAlterado = false;
-            window.appAlert("Sucesso", `Lote salvo e configurações aplicadas!`, "success");
-            modalAjuste.style.display = 'none';
-            await buscarAjustes();
-        } catch (e) { console.error(e); window.appAlert("Erro", "Falha ao gravar o lote de ajuste.", "error"); } 
-        finally { btnSave.disabled = false; btnSave.innerHTML = `<i data-lucide="check-square" style="width: 16px; color: white;"></i> <span>Confirmar Ajuste</span>`; lucide.createIcons(); }
+        });
     }
 
     // Prevenção Modal Global Esc

@@ -1,4 +1,3 @@
-// js/almoxarifados.js
 (async function initModuloAlmoxarifados() {
     console.log("Módulo Almoxarifados carregado.");
     lucide.createIcons();
@@ -199,6 +198,17 @@
         renderizarTagsFiltros();
         aplicarFiltrosEOrdenar();
     });
+
+    const btnRefreshGrid = moduloContent.querySelector('#btn-refresh-grid');
+    if (btnRefreshGrid) {
+        btnRefreshGrid.addEventListener('click', () => {
+            const icon = btnRefreshGrid.querySelector('.refresh-icon');
+            if (icon) icon.classList.add('lucide-spin');
+            buscarAlmoxarifadosGrid().finally(() => {
+                if (icon) icon.classList.remove('lucide-spin');
+            });
+        });
+    }
 
     function renderizarTagsFiltros() {
         containerTagsInline.innerHTML = ''; containerTagsDropdown.innerHTML = '';
@@ -459,15 +469,14 @@
 
     // Gravar Dados
     btnSalvar.addEventListener('click', async () => {
-
         if ((modoEdicao && !permissoesAcesso.edit) || (!modoEdicao && !permissoesAcesso.create)) {
             window.appAlert('Acesso Negado', 'Você não tem permissão para salvar alterações neste cadastro.', 'error');
             return;
         }
 
-        if(!inCodigo.value || !inDescricao.value || !inTipo.value) { 
-            window.appAlert("Dados Incompletos", "Preencha todos os campos obrigatórios (*).", "warning"); 
-            return; 
+        if (!inCodigo.value || !inDescricao.value || !inTipo.value) {
+            window.appAlert("Dados Incompletos", "Preencha todos os campos obrigatórios (*).", "warning");
+            return;
         }
 
         const estadoAtual = getFormState();
@@ -476,44 +485,38 @@
             return;
         }
 
-        const conf = await window.appConfirm("Gravar Almoxarifado", "Deseja salvar as alterações efetuadas?", "info");
-        if (!conf) return;
-        
-        btnSalvar.disabled = true;
-        btnSalvar.innerHTML = `<i data-lucide="loader-2" class="lucide-spin" style="width: 16px;"></i> A Guardar...`;
-        lucide.createIcons();
+        await window.confirmarESalvarModal(modalAlmox, {
+            titulo: "Gravar Almoxarifado",
+            mensagem: "Deseja salvar as alterações efetuadas?",
+            tipo: "info",
+            onSalvar: async () => {
+                btnSalvar.disabled = true;
+                try {
+                    const payload = {
+                        codigo: inCodigo.value.trim().toUpperCase(),
+                        descricao: inDescricao.value.trim().toUpperCase(),
+                        tipo: inTipo.value,
+                        cidade: inCidade.value ? inCidade.value.trim().toUpperCase() : null,
+                        almoxarifado_abastecedor_id: inAbastecedor.value ? inAbastecedor.value : null
+                    };
 
-        try {
-            const payload = {
-                codigo: inCodigo.value.trim().toUpperCase(),
-                descricao: inDescricao.value.trim().toUpperCase(),
-                tipo: inTipo.value,
-                cidade: inCidade.value ? inCidade.value.trim().toUpperCase() : null,
-                almoxarifado_abastecedor_id: inAbastecedor.value ? inAbastecedor.value : null
-            };
+                    if (modoEdicao) {
+                        const { error } = await window.db.from('almoxarifados').update(payload).eq('id', almoxEmEdicaoId);
+                        if (error) throw new Error("Erro ao atualizar o almoxarifado: " + error.message);
+                    } else {
+                        payload.status = 'ATIVO';
+                        payload.responsavel = '';
+                        const { error } = await window.db.from('almoxarifados').insert([payload]);
+                        if (error) throw new Error("Erro ao cadastrar novo almoxarifado: " + error.message);
+                    }
 
-            if (modoEdicao) {
-                const { error } = await window.db.from('almoxarifados').update(payload).eq('id', almoxEmEdicaoId);
-                if (error) throw new Error("Erro ao atualizar o almoxarifado: " + error.message);
-            } else {
-                payload.status = 'ATIVO';
-                payload.responsavel = '';
-                const { error } = await window.db.from('almoxarifados').insert([payload]);
-                if (error) throw new Error("Erro ao cadastrar novo almoxarifado: " + error.message);
+                    window.appAlert("Sucesso", "O cadastro foi gravado com sucesso no sistema.", "success");
+                    buscarAlmoxarifadosGrid();
+                } finally {
+                    btnSalvar.disabled = false;
+                }
             }
-
-            window.appAlert("Sucesso", "O cadastro foi gravado com sucesso no sistema.", "success");
-            modalAlmox.style.display = 'none';
-            buscarAlmoxarifadosGrid();
-            
-        } catch (err) {
-            console.error("Falha ao salvar:", err);
-            window.appAlert("Erro de Gravação", err.message || "Ocorreu um erro ao salvar o registro no banco de dados.", "error");
-        } finally {
-            btnSalvar.disabled = false;
-            btnSalvar.innerHTML = `<i data-lucide="save" style="width: 16px; color: var(--cnx-orange);"></i> <span>Salvar Cadastro</span>`;
-            lucide.createIcons();
-        }
+        });
     });
 
     // Iniciar

@@ -6,9 +6,6 @@
     const moduloContent = document.querySelector('#janela-emprestimos .modulo-container');
     if (!moduloContent) return;
 
-    const oldRefresh = moduloContent.querySelector('#btn-refresh-grid');
-    if (oldRefresh) oldRefresh.remove();
-
     const tbodyEmps = moduloContent.querySelector('#tbody-emprestimos');
     const lblTotalGeral = moduloContent.querySelector('#lbl-total-geral');
     const lblTotalExibidos = moduloContent.querySelector('#lbl-total-exibidos');
@@ -24,23 +21,16 @@
     const btnAplicarFiltro = moduloContent.querySelector('#btn-aplicar-filtro');
     const btnLimparFiltros = moduloContent.querySelector('#btn-limpar-filtros');
     
-    const tagsWrapper = moduloContent.querySelector('.tags-dropdown-wrapper');
-    if (tagsWrapper && !moduloContent.querySelector('#btn-refresh-grid')) {
-        const refreshBtn = document.createElement('button');
-        refreshBtn.id = 'btn-refresh-grid';
-        refreshBtn.title = 'Recarregar Tabela';
-        refreshBtn.style.cssText = 'background:none; border:none; color:#64748b; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; margin-right:8px;';
-        refreshBtn.innerHTML = `<i data-lucide="refresh-cw" class="refresh-icon" style="width: 14px; height: 14px;"></i>`;
-        tagsWrapper.insertBefore(refreshBtn, tagsWrapper.firstChild);
-        
-        refreshBtn.addEventListener('click', () => {
-            const icon = refreshBtn.querySelector('.refresh-icon');
-            if(icon) icon.classList.add('lucide-spin');
-            buscarEmprestimos().then(() => { if(icon) icon.classList.remove('lucide-spin'); });
+    const btnRefreshGrid = moduloContent.querySelector('#btn-refresh-grid');
+    if (btnRefreshGrid) {
+        btnRefreshGrid.addEventListener('click', () => {
+            const icon = btnRefreshGrid.querySelector('.refresh-icon');
+            if (icon) icon.classList.add('lucide-spin');
+            buscarEmprestimos().finally(() => {
+                if (icon) icon.classList.remove('lucide-spin');
+            });
         });
-        lucide.createIcons();
     }
-
 
     let permissoesAcesso = { view: false, create: false, edit: false, return: false, delete: false };
     let filtrosAtivos = [];
@@ -941,6 +931,11 @@
         }
 
         if (modoForm === 'devolver') {
+            if (!inDataDev.value) {
+                window.appAlert('Atenção', 'Informe a data efetiva da devolução.', 'warning');
+                return;
+            }
+
             let itensPendentesStr = [];
             let devolucaoTotal = true;
             for (const i of itensEmpCache) {
@@ -954,17 +949,36 @@
             if (!devolucaoTotal) {
                 msg = `<span style="color:#b45309; font-weight:700;">Atenção: Trata-se de uma devolução PARCIAL.</span><br><br>Os seguintes itens não foram devolvidos nesta operação:<br><ul style="text-align:left; margin-top:8px;"><li>${itensPendentesStr.join('</li><li>')}</li></ul><br>Deseja prosseguir?`;
             }
-            
-            const conf = await window.appConfirm('Confirmação de Devolução', msg, devolucaoTotal ? 'info' : 'warning');
-            if(!conf) return;
-            await registrarDevolucao(devolucaoTotal);
+
+            await window.confirmarESalvarModal(modalEmp, {
+                titulo: 'Confirmação de Devolução',
+                mensagem: msg,
+                tipo: devolucaoTotal ? 'info' : 'warning',
+                onSalvar: async () => {
+                    await registrarDevolucao(devolucaoTotal);
+                }
+            });
             return;
         }
 
-        const conf = await window.appConfirm('Confirmação', `Deseja realmente salvar este registro?`);
-        if(!conf) return;
+        // Validações prévias antes de confirmar/ocultar o modal
+        if (!inEmpId.value || !inResponsavel.value.trim() || !inDataSaida.value) {
+            window.appAlert("Erro", "Campos obrigatórios: Almoxarifado, Responsável e Data de Saída.", "error");
+            return;
+        }
+        if (itensEmpCache.length === 0) {
+            window.appAlert("Atenção", "Adicione pelo menos um equipamento.", "warning");
+            return;
+        }
 
-        await salvarNovoOuEditar();
+        await window.confirmarESalvarModal(modalEmp, {
+            titulo: 'Confirmação',
+            mensagem: 'Deseja realmente salvar este registro?',
+            tipo: 'warning',
+            onSalvar: async () => {
+                await salvarNovoOuEditar();
+            }
+        });
     }
 
     async function salvarNovoOuEditar() {
@@ -973,11 +987,8 @@
         const dataSaida = inDataSaida.value;
         const dataPrev = inDataPrev.value;
 
-        if (!idAlmox || !resp || !dataSaida) { window.appAlert("Erro", "Campos obrigatórios: Almoxarifado, Responsável e Data de Saída.", "error"); return; }
-        if (itensEmpCache.length === 0) { window.appAlert("Atenção", "Adicione pelo menos um equipamento.", "warning"); return; }
-
         const btnSave = footerEmp.querySelector('#btn-salvar-form');
-        btnSave.disabled = true; btnSave.innerHTML = `<i data-lucide="loader-2" class="lucide-spin" style="width:16px;"></i> Aguarde...`;
+        if (btnSave) btnSave.disabled = true;
 
         try {
             const payload = {
@@ -998,33 +1009,40 @@
                 currentId = newEmp.id;
                 
                 const payloadItens = itensEmpCache.map(i => ({ emprestimo_id: currentId, produto_id: i.produto_id, qtd_emprestada: i.qtd_emprestada, status: 'PENDENTE' }));
-                await window.db.from('emprestimo_itens').insert(payloadItens);
+                const { error: errItens } = await window.db.from('emprestimo_itens').insert(payloadItens);
+                if (errItens) throw errItens;
             } else {
                 const { error: errEmp } = await window.db.from('emprestimos').update(payload).eq('id', currentId);
                 if (errEmp) throw errEmp;
                 
-                if (itensRemovidosDB.length > 0) await window.db.from('emprestimo_itens').delete().in('id', itensRemovidosDB);
+                if (itensRemovidosDB.length > 0) {
+                    const { error: errDel } = await window.db.from('emprestimo_itens').delete().in('id', itensRemovidosDB);
+                    if (errDel) throw errDel;
+                }
 
                 for (const i of itensEmpCache) {
-                    if (i.id) await window.db.from('emprestimo_itens').update({ qtd_emprestada: i.qtd_emprestada }).eq('id', i.id);
-                    else await window.db.from('emprestimo_itens').insert([{ emprestimo_id: currentId, produto_id: i.produto_id, qtd_emprestada: i.qtd_emprestada, status: 'PENDENTE' }]);
+                    if (i.id) {
+                        const { error: errUpd } = await window.db.from('emprestimo_itens').update({ qtd_emprestada: i.qtd_emprestada }).eq('id', i.id);
+                        if (errUpd) throw errUpd;
+                    } else {
+                        const { error: errIns } = await window.db.from('emprestimo_itens').insert([{ emprestimo_id: currentId, produto_id: i.produto_id, qtd_emprestada: i.qtd_emprestada, status: 'PENDENTE' }]);
+                        if (errIns) throw errIns;
+                    }
                 }
             }
 
             formFoiAlterado = false;
             window.appAlert("Sucesso", "Empréstimo guardado!", "success");
-            modalEmp.style.display = 'none';
             await buscarEmprestimos();
-        } catch (e) { console.error(e); window.appAlert("Erro", "Falha ao gravar empréstimo.", "error"); } 
-        finally { btnSave.disabled = false; btnSave.innerHTML = `Salvar`; }
+        } finally {
+            if (btnSave) btnSave.disabled = false;
+        }
     }
 
     async function registrarDevolucao(devolucaoTotal) {
         const dDev = inDataDev.value;
-        if (!dDev) { window.appAlert('Atenção', 'Informe a data efetiva da devolução.', 'warning'); return; }
-
         const btnSave = footerEmp.querySelector('#btn-salvar-form');
-        btnSave.disabled = true; btnSave.innerHTML = `<i data-lucide="loader-2" class="lucide-spin" style="width:16px;"></i> Registando...`;
+        if (btnSave) btnSave.disabled = true;
 
         try {
             let itensDevolvidosNestaSessao = [];
@@ -1032,7 +1050,8 @@
             for (const i of itensEmpCache) {
                 if (i.status_item === 'DEVOLVIDO' && i.status_item !== i.status_item_original) {
                     itensDevolvidosNestaSessao.push(i.descricao);
-                    await window.db.from('emprestimo_itens').update({ status: 'DEVOLVIDO' }).eq('id', i.id);
+                    const { error: errItem } = await window.db.from('emprestimo_itens').update({ status: 'DEVOLVIDO' }).eq('id', i.id);
+                    if (errItem) throw errItem;
                 }
             }
 
@@ -1042,7 +1061,7 @@
             let formatacaoNovaObs = '';
             
             if (obsTextoLivre) {
-                formatacaoNovaObs = `[OBS. DA DEVOLUÇÃO EM ${new Date(dDev+'T12:00:00').toLocaleDateString('pt-BR')}]: ${obsTextoLivre}`;
+                formatacaoNovaObs = `[OBS. DA DEVOLUÇÃO EM ${new Date(dDev + 'T12:00:00').toLocaleDateString('pt-BR')}]: ${obsTextoLivre}`;
             }
 
             let obsAdicional = inObs.value || '';
@@ -1050,11 +1069,12 @@
                 obsAdicional = (obsAdicional ? obsAdicional + '\n\n' : '') + formatacaoNovaObs;
             }
 
-            await window.db.from('emprestimos').update({ 
+            const { error: errEmp } = await window.db.from('emprestimos').update({ 
                 status: novoStatus, 
                 data_devolucao: dDev,
                 observacoes: obsAdicional
             }).eq('id', empEmEdicaoId);
+            if (errEmp) throw errEmp;
 
             formFoiAlterado = false;
             
@@ -1064,9 +1084,10 @@
                 window.appAlert('Sucesso', `Devolução parcial registada.\nItens devolvidos: ${itensDevolvidosNestaSessao.join(', ')}`, 'success', 5000);
             }
             
-            modalEmp.style.display = 'none'; await buscarEmprestimos();
-        } catch (e) { console.error(e); window.appAlert('Erro', 'Falha ao registar devolução.', 'error'); }
-        finally { btnSave.disabled = false; btnSave.innerHTML = `Confirmar Devolução`; }
+            await buscarEmprestimos();
+        } finally {
+            if (btnSave) btnSave.disabled = false;
+        }
     }
 
     // ================= GESTÃO DE IMPRESSÃO E ANEXO DE PDF =================

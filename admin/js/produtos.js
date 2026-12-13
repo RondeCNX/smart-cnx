@@ -1,4 +1,3 @@
-// js/produtos.js
 (async function initModuloProdutos() {
     console.log("Módulo Produtos carregado.");
     lucide.createIcons();
@@ -176,6 +175,17 @@
         renderizarTagsFiltros();
         aplicarFiltrosEOrdenar();
     });
+
+    const btnRefreshGrid = moduloContent.querySelector('#btn-refresh-grid');
+    if (btnRefreshGrid) {
+        btnRefreshGrid.addEventListener('click', () => {
+            const icon = btnRefreshGrid.querySelector('.refresh-icon');
+            if (icon) icon.classList.add('lucide-spin');
+            buscarProdutosGrid().finally(() => {
+                if (icon) icon.classList.remove('lucide-spin');
+            });
+        });
+    }
 
     function renderizarTagsFiltros() {
         containerTagsInline.innerHTML = ''; containerTagsDropdown.innerHTML = '';
@@ -422,15 +432,14 @@
 
     // Gravar Dados
     btnSalvar.addEventListener('click', async () => {
-
         if ((modoEdicao && !permissoesAcesso.edit) || (!modoEdicao && !permissoesAcesso.create)) {
             window.appAlert('Acesso Negado', 'Você não tem permissão para salvar alterações neste cadastro.', 'error');
             return;
         }
 
-        if(!inDescricao.value || !inTipo.value || !inUM.value) { 
-            window.appAlert("Dados Incompletos", "Preencha todos os campos obrigatórios (*).", "warning"); 
-            return; 
+        if (!inDescricao.value || !inTipo.value || !inUM.value) {
+            window.appAlert("Dados Incompletos", "Preencha todos os campos obrigatórios (*).", "warning");
+            return;
         }
 
         const estadoAtual = getFormState();
@@ -439,70 +448,60 @@
             return;
         }
 
-        const conf = await window.appConfirm("Gravar Produto", "Deseja salvar as alterações efetuadas?", "info");
-        if (!conf) return;
-        
-        btnSalvar.disabled = true;
-        btnSalvar.innerHTML = `<i data-lucide="loader-2" class="lucide-spin" style="width: 16px;"></i> A Guardar...`;
-        lucide.createIcons();
+        await window.confirmarESalvarModal(modalProduto, {
+            titulo: "Gravar Produto",
+            mensagem: "Deseja salvar as alterações efetuadas?",
+            tipo: "info",
+            onSalvar: async () => {
+                btnSalvar.disabled = true;
+                try {
+                    let codValue = inCodigo.value.trim().toUpperCase();
 
-        try {
-            let codValue = inCodigo.value.trim().toUpperCase();
-            
-            // INTELIGÊNCIA GERADORA DE CÓDIGOS (Ex: 000001, 000002...)
-            if (!codValue && !modoEdicao) {
-                // Vai ao banco pesquisar o maior código existente
-                const { data: maxData } = await window.db
-                    .from('produtos')
-                    .select('codigo')
-                    .not('codigo', 'is', null)
-                    .order('codigo', { ascending: false })
-                    .limit(1);
-                
-                if (maxData && maxData.length > 0 && maxData[0].codigo) {
-                    // Extrai os números e soma 1
-                    const currentMax = parseInt(maxData[0].codigo.replace(/\D/g, '') || '0');
-                    codValue = String(currentMax + 1).padStart(6, '0');
-                } else {
-                    // Se a base de dados estiver vazia, arranca do 1
-                    codValue = '000001';
+                    // INTELIGÊNCIA GERADORA DE CÓDIGOS (Ex: 000001, 000002...)
+                    if (!codValue && !modoEdicao) {
+                        const { data: maxData } = await window.db
+                            .from('produtos')
+                            .select('codigo')
+                            .not('codigo', 'is', null)
+                            .order('codigo', { ascending: false })
+                            .limit(1);
+
+                        if (maxData && maxData.length > 0 && maxData[0].codigo) {
+                            const currentMax = parseInt(maxData[0].codigo.replace(/\D/g, '') || '0');
+                            codValue = String(currentMax + 1).padStart(6, '0');
+                        } else {
+                            codValue = '000001';
+                        }
+
+                        inCodigo.value = codValue;
+                    } else if (!codValue && modoEdicao) {
+                        throw new Error("O Código Interno é um campo obrigatório no sistema e não pode ser apagado.");
+                    }
+
+                    const payload = {
+                        codigo: codValue,
+                        descricao: inDescricao.value.trim().toUpperCase(),
+                        tipo: inTipo.value,
+                        unidade_medida: inUM.value,
+                        observacoes: inObs.value.trim().toUpperCase() || null
+                    };
+
+                    if (modoEdicao) {
+                        const { error } = await window.db.from('produtos').update(payload).eq('id', produtoEmEdicaoId);
+                        if (error) throw new Error("Erro ao atualizar o item: " + error.message);
+                    } else {
+                        payload.status = 'ATIVO';
+                        const { error } = await window.db.from('produtos').insert([payload]);
+                        if (error) throw new Error("Erro ao cadastrar novo item: " + error.message);
+                    }
+
+                    window.appAlert("Sucesso", "O cadastro foi gravado com sucesso no sistema.", "success");
+                    buscarProdutosGrid();
+                } finally {
+                    btnSalvar.disabled = false;
                 }
-                
-                inCodigo.value = codValue; // Mostra ao utilizador o código mágico gerado
-            } else if (!codValue && modoEdicao) {
-                throw new Error("O Código Interno é um campo obrigatório no sistema e não pode ser apagado.");
             }
-
-            // Agora o Payload tem a garantia matemática de levar SEMPRE um código válido
-            const payload = {
-                codigo: codValue,
-                descricao: inDescricao.value.trim().toUpperCase(),
-                tipo: inTipo.value,
-                unidade_medida: inUM.value,
-                observacoes: inObs.value.trim().toUpperCase() || null
-            };
-
-            if (modoEdicao) {
-                const { error } = await window.db.from('produtos').update(payload).eq('id', produtoEmEdicaoId);
-                if (error) throw new Error("Erro ao atualizar o item: " + error.message);
-            } else {
-                payload.status = 'ATIVO';
-                const { error } = await window.db.from('produtos').insert([payload]);
-                if (error) throw new Error("Erro ao cadastrar novo item: " + error.message);
-            }
-
-            window.appAlert("Sucesso", "O cadastro foi gravado com sucesso no sistema.", "success");
-            modalProduto.style.display = 'none';
-            buscarProdutosGrid();
-            
-        } catch (err) {
-            console.error("Falha ao salvar:", err);
-            window.appAlert("Erro de Gravação", err.message || "Ocorreu um erro ao salvar o registro no banco de dados.", "error");
-        } finally {
-            btnSalvar.disabled = false;
-            btnSalvar.innerHTML = `<i data-lucide="save" style="width: 16px; color: var(--cnx-orange);"></i> <span>Salvar Cadastro</span>`;
-            lucide.createIcons();
-        }
+        });
     });
 
     // Iniciar

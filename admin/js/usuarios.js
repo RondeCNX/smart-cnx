@@ -244,6 +244,17 @@
         aplicarFiltrosEOrdenar();
     });
 
+    const btnRefreshGrid = moduloContent.querySelector('#btn-refresh-grid');
+    if (btnRefreshGrid) {
+        btnRefreshGrid.addEventListener('click', () => {
+            const icon = btnRefreshGrid.querySelector('.refresh-icon');
+            if (icon) icon.classList.add('lucide-spin');
+            buscarUsuariosGrid().finally(() => {
+                if (icon) icon.classList.remove('lucide-spin');
+            });
+        });
+    }
+
     function renderizarTagsFiltros() {
         containerTagsInline.innerHTML = ''; containerTagsDropdown.innerHTML = '';
         if (filtrosAtivos.length === 0) {
@@ -359,6 +370,48 @@
             `);
         }
         const tooltip = document.getElementById('usr-login-tooltip');
+        const ocultarTooltip = () => {
+            if (tooltip) tooltip.style.display = 'none';
+        };
+
+        // Garante que o tooltip nunca vaze ao fechar, minimizar ou sair da tela de Usuários
+        if (!tbodyUsuarios.dataset.tooltipGuardBound) {
+            tbodyUsuarios.dataset.tooltipGuardBound = '1';
+            tbodyUsuarios.addEventListener('mouseleave', ocultarTooltip);
+            moduloContent.addEventListener('mouseleave', ocultarTooltip);
+
+            const janelaUsuarios = document.getElementById('janela-usuarios');
+            const onGlobalHide = () => ocultarTooltip();
+            const onKeyHide = (e) => {
+                if (e.key === 'Escape' || e.key === 'Alt') ocultarTooltip();
+            };
+
+            document.addEventListener('click', onGlobalHide);
+            window.addEventListener('blur', onGlobalHide);
+            document.addEventListener('keydown', onKeyHide, true);
+
+            if (janelaUsuarios) {
+                const obsJanela = new MutationObserver(() => {
+                    const fechada = !document.body.contains(janelaUsuarios);
+                    const oculta = fechada || janelaUsuarios.classList.contains('minimized') || window.getComputedStyle(janelaUsuarios).display === 'none';
+                    if (oculta) ocultarTooltip();
+                    if (fechada) {
+                        document.removeEventListener('click', onGlobalHide);
+                        window.removeEventListener('blur', onGlobalHide);
+                        document.removeEventListener('keydown', onKeyHide, true);
+                        obsJanela.disconnect();
+                    }
+                });
+                obsJanela.observe(document.getElementById('app-content-inner') || document.body, {
+                    childList: true,
+                    subtree: true,
+                    attributes: true,
+                    attributeFilter: ['class', 'style']
+                });
+            }
+        }
+
+        ocultarTooltip();
 
         window.renderizarTabelaScroll(tbodyUsuarios, lista, (u) => {
             const statusBadge = u.ativo 
@@ -377,8 +430,8 @@
             
             return `
                 <tr class="usr-row-item" data-uid="${u.id}" style="border-bottom: 1px solid #f1f5f9; transition: background 0.2s;" onmouseover="this.style.background='#fff7ed'" onmouseout="this.style.background='transparent'">
-                    <td style="padding: 0.6rem 1.25rem; font-weight: 700;">${u.nome_completo}</td>
-                    <td style="padding: 0.6rem 1.25rem; color: var(--cnx-blue); font-weight: 600;">${u.cargoNome}</td>
+                    <td class="usr-cell-hint" data-uid="${u.id}" style="padding: 0.6rem 1.25rem; font-weight: 700;">${u.nome_completo}</td>
+                    <td class="usr-cell-hint" data-uid="${u.id}" style="padding: 0.6rem 1.25rem; color: var(--cnx-blue); font-weight: 600;">${u.cargoNome}</td>
                     <td style="padding: 0.6rem 1.25rem; color: #64748b; font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px;" title="${u.almoxarifadosNomes}">${u.almoxarifadosNomes}</td>
                     <td style="padding: 0.6rem 1.25rem; text-align: center;">${statusBadge}</td>
                     <td style="padding: 0.6rem 1.25rem; text-align: center; display: flex; justify-content: center; gap: 8px;">
@@ -390,8 +443,8 @@
             colspan: 5,
             emptyMessage: 'Nenhum usuário corresponde aos filtros.',
             onBatchRendered: (tbodyEl) => {
-                tbodyEl.querySelectorAll('.usr-row-item:not([data-tooltip-bound])').forEach(tr => {
-                    tr.dataset.tooltipBound = '1';
+                tbodyEl.querySelectorAll('.usr-cell-hint:not([data-tooltip-bound])').forEach(td => {
+                    td.dataset.tooltipBound = '1';
 
                     const posicionarTooltip = (e) => {
                         if (!tooltip || tooltip.style.display === 'none') return;
@@ -410,24 +463,20 @@
                         tooltip.style.top = `${Math.max(margem, top)}px`;
                     };
 
-                    tr.addEventListener('mouseenter', (e) => {
-                        const usr = usuariosCompletos.find(x => String(x.id) === String(tr.dataset.uid));
+                    td.addEventListener('mouseenter', (e) => {
+                        const usr = usuariosCompletos.find(x => String(x.id) === String(td.dataset.uid));
                         if (!usr || !tooltip) return;
                         tooltip.innerHTML = formatarTooltipLoginUsuario(usr);
                         tooltip.style.display = 'block';
                         posicionarTooltip(e);
                     });
 
-                    tr.addEventListener('mousemove', posicionarTooltip);
-
-                    tr.addEventListener('mouseleave', () => {
-                        if (tooltip) tooltip.style.display = 'none';
-                    });
+                    td.addEventListener('mousemove', posicionarTooltip);
+                    td.addEventListener('mouseleave', ocultarTooltip);
                 });
             }
         });
     }
-
 
     // ================== AÇÕES MODAL ==================
 
@@ -620,15 +669,14 @@
 
     // Gravar Dados
     btnSalvar.addEventListener('click', async () => {
-
         if ((modoEdicao && !permissoesAcesso.edit) || (!modoEdicao && !permissoesAcesso.create)) {
             window.appAlert('Acesso Negado', 'Você não tem permissão para salvar alterações neste cadastro.', 'error');
             return;
         }
 
-        if(!inNome.value || !inEmail.value || !inCargo.value) { 
-            window.appAlert("Dados Incompletos", "Preencha todos os campos obrigatórios na aba Dados.", "warning"); 
-            return; 
+        if (!inNome.value || !inEmail.value || !inCargo.value) {
+            window.appAlert("Dados Incompletos", "Preencha todos os campos obrigatórios na aba Dados.", "warning");
+            return;
         }
 
         const estadoAtual = getFormState();
@@ -637,90 +685,84 @@
             return;
         }
 
-        const conf = await window.appConfirm("Gravar Utilizador", "Deseja salvar as alterações efetuadas?", "info");
-        if (!conf) return;
-        
-        btnSalvar.disabled = true;
-        btnSalvar.innerHTML = `<i data-lucide="loader-2" class="lucide-spin" style="width: 16px;"></i> A Guardar...`;
-        lucide.createIcons();
+        await window.confirmarESalvarModal(modalUsuario, {
+            titulo: "Gravar Utilizador",
+            mensagem: "Deseja salvar as alterações efetuadas?",
+            tipo: "info",
+            onSalvar: async () => {
+                btnSalvar.disabled = true;
+                try {
+                    let permissoesParaSalvar = {};
+                    moduloContent.querySelectorAll('.chk-perm').forEach(chk => {
+                        const mod = chk.dataset.mod;
+                        const acao = chk.dataset.acao;
+                        if (!permissoesParaSalvar[mod]) permissoesParaSalvar[mod] = {};
+                        permissoesParaSalvar[mod][acao] = chk.checked;
+                    });
 
-        try {
-            let permissoesParaSalvar = {};
-            moduloContent.querySelectorAll('.chk-perm').forEach(chk => {
-                const mod = chk.dataset.mod;
-                const acao = chk.dataset.acao;
-                if(!permissoesParaSalvar[mod]) permissoesParaSalvar[mod] = {};
-                permissoesParaSalvar[mod][acao] = chk.checked;
-            });
-            
-            const cargoNome = inCargo.options[inCargo.selectedIndex]?.text || 'Nenhum';
-            let almoxNomes = 'Nenhum';
-            if (chkTodosAlmox.checked) {
-                almoxNomes = 'TODOS OS ALMOXARIFADOS (Gestão Global)';
-            } else {
-                const checkedAlmox = Array.from(moduloContent.querySelectorAll('.chk-almox:checked'));
-                if (checkedAlmox.length > 0) {
-                    almoxNomes = checkedAlmox.map(c => c.closest('tr').cells[2].innerText).join(', ');
+                    const cargoNome = inCargo.options[inCargo.selectedIndex]?.text || 'Nenhum';
+                    let almoxNomes = 'Nenhum';
+                    if (chkTodosAlmox.checked) {
+                        almoxNomes = 'TODOS OS ALMOXARIFADOS (Gestão Global)';
+                    } else {
+                        const checkedAlmox = Array.from(moduloContent.querySelectorAll('.chk-almox:checked'));
+                        if (checkedAlmox.length > 0) {
+                            almoxNomes = checkedAlmox.map(c => c.closest('tr').cells[2].innerText).join(', ');
+                        }
+                    }
+
+                    let userDbId = usuarioEmEdicaoId;
+                    const payloadUsuario = {
+                        nome_completo: inNome.value.trim().toUpperCase(),
+                        email: inEmail.value.trim().toLowerCase(),
+                        id_cargo: parseInt(inCargo.value),
+                        acesso_todos_almoxarifados: chkTodosAlmox.checked,
+                        avatar_url: avatarUrlSubmetido,
+                        permissoes: permissoesParaSalvar,
+                        historico_acessos: {
+                            Cargo: cargoNome,
+                            Almoxarifados: almoxNomes,
+                            Permissoes: permissoesParaSalvar
+                        }
+                    };
+
+                    if (modoEdicao) {
+                        const { error: updErr } = await window.db.from('usuarios').update(payloadUsuario).eq('id', userDbId);
+                        if (updErr) throw new Error("Erro ao atualizar o utilizador: " + updErr.message);
+                    } else {
+                        let authRes = await window.db.auth.signUp({ email: payloadUsuario.email, password: (inSenha.value || 'Cnx@2026!') });
+                        if (authRes.error) throw new Error("Erro ao criar perfil de autenticação: " + authRes.error.message);
+
+                        if (authRes.data?.user) { userDbId = authRes.data.user.id; }
+                        else { const { data: uuid } = await window.db.rpc('gen_random_uuid'); userDbId = uuid || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => (Math.random() * 16 | 0).toString(16)); }
+
+                        payloadUsuario.id = userDbId;
+                        payloadUsuario.ativo = true;
+                        const { error: insErr } = await window.db.from('usuarios').insert([payloadUsuario]);
+                        if (insErr) throw new Error("Erro ao inserir utilizador: " + insErr.message);
+                    }
+
+                    await window.db.from('usuario_almoxarifados').delete().eq('usuario_id', userDbId);
+                    if (!chkTodosAlmox.checked) {
+                        const idsMarcados = Array.from(moduloContent.querySelectorAll('.chk-almox:checked')).map(chk => chk.value);
+                        if (idsMarcados.length > 0) {
+                            const almoxSelecionados = idsMarcados.map(id_al => ({ usuario_id: userDbId, almoxarifado_id: id_al }));
+                            const { error: vincErr } = await window.db.from('usuario_almoxarifados').insert(almoxSelecionados);
+                            if (vincErr) throw new Error("Erro ao gravar os vínculos de almoxarifado: " + vincErr.message);
+                        }
+                    }
+
+                    window.appAlert("Sucesso", "O utilizador foi gravado com sucesso no sistema.", "success");
+                    buscarUsuariosGrid();
+
+                    if (userDbId === usuarioLogadoId && typeof carregarFiltroAlmoxarifados === 'function') {
+                        carregarFiltroAlmoxarifados(usuarioLogadoId);
+                    }
+                } finally {
+                    btnSalvar.disabled = false;
                 }
             }
-
-            let userDbId = usuarioEmEdicaoId;
-            const payloadUsuario = {
-                nome_completo: inNome.value.trim().toUpperCase(),
-                email: inEmail.value.trim().toLowerCase(),
-                id_cargo: parseInt(inCargo.value),
-                acesso_todos_almoxarifados: chkTodosAlmox.checked,
-                avatar_url: avatarUrlSubmetido,
-                permissoes: permissoesParaSalvar,
-                historico_acessos: {
-                    Cargo: cargoNome,
-                    Almoxarifados: almoxNomes,
-                    Permissoes: permissoesParaSalvar
-                }
-            };
-
-            if (modoEdicao) {
-                const { error: updErr } = await window.db.from('usuarios').update(payloadUsuario).eq('id', userDbId);
-                if (updErr) throw new Error("Erro ao atualizar o utilizador: " + updErr.message);
-            } else {
-                let authRes = await window.db.auth.signUp({ email: payloadUsuario.email, password: (inSenha.value || 'Cnx@2026!') });
-                if (authRes.error) throw new Error("Erro ao criar perfil de autenticação: " + authRes.error.message);
-                
-                if (authRes.data?.user) { userDbId = authRes.data.user.id; } 
-                else { const { data: uuid } = await window.db.rpc('gen_random_uuid'); userDbId = uuid || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => (Math.random()*16|0).toString(16)); }
-                
-                payloadUsuario.id = userDbId;
-                payloadUsuario.ativo = true;
-                const { error: insErr } = await window.db.from('usuarios').insert([payloadUsuario]);
-                if (insErr) throw new Error("Erro ao inserir utilizador: " + insErr.message);
-            }
-
-            await window.db.from('usuario_almoxarifados').delete().eq('usuario_id', userDbId);
-            if (!chkTodosAlmox.checked) {
-                const idsMarcados = Array.from(moduloContent.querySelectorAll('.chk-almox:checked')).map(chk => chk.value);
-                if(idsMarcados.length > 0) {
-                    const almoxSelecionados = idsMarcados.map(id_al => ({ usuario_id: userDbId, almoxarifado_id: id_al }));
-                    const { error: vincErr } = await window.db.from('usuario_almoxarifados').insert(almoxSelecionados);
-                    if (vincErr) throw new Error("Erro ao gravar os vínculos de almoxarifado: " + vincErr.message);
-                }
-            }
-
-            window.appAlert("Sucesso", "O utilizador foi gravado com sucesso no sistema.", "success");
-            modalUsuario.style.display = 'none';
-            buscarUsuariosGrid();
-
-            if (userDbId === usuarioLogadoId && typeof carregarFiltroAlmoxarifados === 'function') {
-                carregarFiltroAlmoxarifados(usuarioLogadoId);
-            }
-            
-        } catch (err) {
-            console.error("Falha ao salvar:", err);
-            window.appAlert("Erro de Gravação", err.message || "Ocorreu um erro ao salvar o utilizador no banco de dados.", "error");
-        } finally {
-            btnSalvar.disabled = false;
-            btnSalvar.innerHTML = `<i data-lucide="save" style="width: 16px; color: var(--cnx-orange);"></i> <span>Salvar Cadastro</span>`;
-            lucide.createIcons();
-        }
+        });
     });
 
     btnToggleSenha.addEventListener('click', () => {

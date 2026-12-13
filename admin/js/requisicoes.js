@@ -6,9 +6,6 @@
     const moduloContent = document.querySelector('#janela-requisicoes .modulo-container');
     if (!moduloContent) return;
 
-    const oldRefresh = moduloContent.querySelector('#btn-refresh-req');
-    if (oldRefresh) oldRefresh.remove();
-
     const tbodyReqs = moduloContent.querySelector('#tbody-requisicoes');
     const lblTotalGeral = moduloContent.querySelector('#lbl-total-geral');
     const lblTotalExibidos = moduloContent.querySelector('#lbl-total-exibidos');
@@ -24,23 +21,15 @@
     const btnAplicarFiltro = moduloContent.querySelector('#btn-aplicar-filtro');
     const btnLimparFiltros = moduloContent.querySelector('#btn-limpar-filtros');
     
-    // Botão Refresh colocado estritamente ao lado esquerdo do funil "Nenhum Filtro" (tags-dropdown-wrapper)
-    const tagsWrapper = moduloContent.querySelector('.tags-dropdown-wrapper');
-    if (tagsWrapper && !moduloContent.querySelector('#btn-refresh-grid')) {
-        const refreshBtn = document.createElement('button');
-        refreshBtn.id = 'btn-refresh-grid';
-        refreshBtn.title = 'Recarregar Tabela';
-        refreshBtn.style.cssText = 'background:none; border:none; color:#64748b; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; margin-right:8px;';
-        refreshBtn.innerHTML = `<i data-lucide="refresh-cw" class="refresh-icon" style="width: 14px; height: 14px;"></i>`;
-        
-        tagsWrapper.insertBefore(refreshBtn, tagsWrapper.firstChild);
-        
-        refreshBtn.addEventListener('click', () => {
-            const icon = refreshBtn.querySelector('.refresh-icon');
-            if(icon) icon.classList.add('lucide-spin');
-            buscarRequisicoes().then(() => { if(icon) icon.classList.remove('lucide-spin'); });
+    const btnRefreshGrid = moduloContent.querySelector('#btn-refresh-grid');
+    if (btnRefreshGrid) {
+        btnRefreshGrid.addEventListener('click', () => {
+            const icon = btnRefreshGrid.querySelector('.refresh-icon');
+            if (icon) icon.classList.add('lucide-spin');
+            buscarRequisicoes().finally(() => {
+                if (icon) icon.classList.remove('lucide-spin');
+            });
         });
-        lucide.createIcons();
     }
 
     let permissoesAcesso = { view: false, create: false, edit: false, delete: false, approve: false, dispatch: false, receive: false };
@@ -1126,24 +1115,52 @@
             return;
         }
 
-        const conf = await window.appConfirm('Confirmação', `Deseja realmente ${modoForm === 'novo' || modoForm === 'editar' ? 'salvar' : modoForm} este pedido?`);
-        if(!conf) return;
+        // Validações prévias antes de confirmar/ocultar o modal
+        if (modoForm === 'novo' || modoForm === 'editar') {
+            if (!inReqId.value || !inAbastId.value) {
+                window.appAlert("Erro", "Destino não possui Almoxarifado de Origem válido configurado.", "error");
+                return;
+            }
+            if (itensReqCache.length === 0) {
+                window.appAlert("Atenção", "Adicione pelo menos um produto.", "warning");
+                return;
+            }
+        } else if (modoForm === 'aprovar') {
+            const temItemAprovado = itensReqCache.some(i => {
+                const val = i.cortado ? 0 : (i.qtd_aprovada !== null ? Number(i.qtd_aprovada) : Number(i.qtd_solicitada));
+                return val > 0;
+            });
+            if (!temItemAprovado) {
+                window.appAlert('Atenção', 'Todos os itens foram cortados. Rejeite a requisição em vez de aprová-la.', 'warning');
+                return;
+            }
+        } else if (modoForm === 'despachar') {
+            if (!inNumPedido.value.trim() || !inDadosEnvio.value.trim()) {
+                window.appAlert('Atenção', 'Informe o N.º do Pedido de Faturamento e os Dados de Transporte antes de despachar.', 'warning');
+                return;
+            }
+        }
 
-        if (modoForm === 'novo' || modoForm === 'editar') await salvarNovoOuEditar();
-        else if (modoForm === 'aprovar') await aprovarRequisicao();
-        else if (modoForm === 'despachar') await despacharRequisicao();
-        else if (modoForm === 'receber') await receberRequisicao();
+        const acaoLabel = (modoForm === 'novo' || modoForm === 'editar') ? 'salvar' : modoForm;
+
+        await window.confirmarESalvarModal(modalReq, {
+            titulo: 'Confirmação',
+            mensagem: `Deseja realmente ${acaoLabel} este pedido?`,
+            tipo: 'warning',
+            onSalvar: async () => {
+                if (modoForm === 'novo' || modoForm === 'editar') await salvarNovoOuEditar();
+                else if (modoForm === 'aprovar') await aprovarRequisicao();
+                else if (modoForm === 'despachar') await despacharRequisicao();
+                else if (modoForm === 'receber') await receberRequisicao();
+            }
+        });
     }
 
     async function salvarNovoOuEditar() {
         const idReq = inReqId.value;
         const idAbast = inAbastId.value;
-
-        if (!idReq || !idAbast) { window.appAlert("Erro", "Destino não possui Almoxarifado de Origem válido configurado.", "error"); return; }
-        if (itensReqCache.length === 0) { window.appAlert("Atenção", "Adicione pelo menos um produto.", "warning"); return; }
-
         const btnSave = footerReq.querySelector('#btn-salvar-form');
-        btnSave.disabled = true; btnSave.innerHTML = `<i data-lucide="loader-2" class="lucide-spin" style="width:16px;"></i> Aguarde...`;
+        if (btnSave) btnSave.disabled = true;
 
         try {
             const payloadReq = {
@@ -1162,109 +1179,105 @@
                 currentReqId = newReq.id;
                 
                 const payloadItens = itensReqCache.map(i => ({ requisicao_id: currentReqId, produto_id: i.produto_id, qtd_solicitada: i.qtd_solicitada }));
-                await window.db.from('requisicao_itens').insert(payloadItens);
+                const { error: errItens } = await window.db.from('requisicao_itens').insert(payloadItens);
+                if (errItens) throw errItens;
             } else {
                 const { error: errReq } = await window.db.from('requisicoes').update(payloadReq).eq('id', currentReqId);
                 if (errReq) throw errReq;
                 
                 if (itensRemovidosDB.length > 0) {
-                    await window.db.from('requisicao_itens').delete().in('id', itensRemovidosDB);
+                    const { error: errDel } = await window.db.from('requisicao_itens').delete().in('id', itensRemovidosDB);
+                    if (errDel) throw errDel;
                 }
 
                 for (const i of itensReqCache) {
                     if (i.id) {
-                        await window.db.from('requisicao_itens').update({ qtd_solicitada: i.qtd_solicitada }).eq('id', i.id);
+                        const { error: errUpd } = await window.db.from('requisicao_itens').update({ qtd_solicitada: i.qtd_solicitada }).eq('id', i.id);
+                        if (errUpd) throw errUpd;
                     } else {
-                        await window.db.from('requisicao_itens').insert([{ requisicao_id: currentReqId, produto_id: i.produto_id, qtd_solicitada: i.qtd_solicitada }]);
+                        const { error: errIns } = await window.db.from('requisicao_itens').insert([{ requisicao_id: currentReqId, produto_id: i.produto_id, qtd_solicitada: i.qtd_solicitada }]);
+                        if (errIns) throw errIns;
                     }
                 }
             }
 
             formFoiAlterado = false;
             window.appAlert("Sucesso", "Requisição gravada com sucesso!", "success");
-            modalReq.style.display = 'none';
             await buscarRequisicoes();
-        } catch (e) { console.error(e); window.appAlert("Erro", "Falha ao gravar requisição.", "error"); } 
-        finally { btnSave.disabled = false; btnSave.innerHTML = `Salvar Requisição`; }
+        } finally {
+            if (btnSave) btnSave.disabled = false;
+        }
     }
 
     async function aprovarRequisicao() {
-        const temItemAprovado = itensReqCache.some(i => {
-            const val = i.cortado ? 0 : (i.qtd_aprovada !== null ? Number(i.qtd_aprovada) : Number(i.qtd_solicitada));
-            return val > 0;
-        });
+        const { error: errReq } = await window.db.from('requisicoes')
+            .update({ status: 'APROVADA', usuario_atendente_id: usuarioLogadoId, observacoes_solicitacao: inObs.value })
+            .eq('id', reqEmEdicaoId);
+        if (errReq) throw errReq;
 
-        if (!temItemAprovado) {
-            window.appAlert('Atenção', 'Todos os itens foram cortados. Rejeite a requisição em vez de aprová-la.', 'warning');
-            return;
+        for (const i of itensReqCache) {
+            const valAprov = i.cortado ? 0 : (i.qtd_aprovada !== null ? i.qtd_aprovada : i.qtd_solicitada);
+            const { error: errItem } = await window.db.from('requisicao_itens').update({ qtd_aprovada: valAprov }).eq('id', i.id);
+            if (errItem) throw errItem;
         }
 
-        try {
-            await window.db.from('requisicoes').update({ status: 'APROVADA', usuario_atendente_id: usuarioLogadoId, observacoes_solicitacao: inObs.value }).eq('id', reqEmEdicaoId);
-
-            for (const i of itensReqCache) {
-                const valAprov = i.cortado ? 0 : (i.qtd_aprovada !== null ? i.qtd_aprovada : i.qtd_solicitada);
-                await window.db.from('requisicao_itens').update({ qtd_aprovada: valAprov }).eq('id', i.id);
-            }
-
-            formFoiAlterado = false;
-            window.appAlert('Sucesso', 'Requisição aprovada. Já pode confirmar o envio.', 'success');
-            modalReq.style.display = 'none';
-            await buscarRequisicoes();
-        } catch (e) { console.error(e); window.appAlert('Erro', 'Falha ao aprovar pedido.', 'error'); }
+        formFoiAlterado = false;
+        window.appAlert('Sucesso', 'Requisição aprovada. Já pode confirmar o envio.', 'success');
+        await buscarRequisicoes();
     }
     
     async function despacharRequisicao() {
         const num = inNumPedido.value.trim().toUpperCase();
         const transp = inDadosEnvio.value.trim().toUpperCase();
-        
-        if (!num || !transp) { window.appAlert('Atenção', 'Informe o N.º do Pedido de Faturamento e os Dados de Transporte antes de despachar.', 'warning'); return; }
 
-        try {
-            await window.db.from('requisicoes').update({ status: 'ENVIADA', numero_pedido: num, dados_envio: transp }).eq('id', reqEmEdicaoId);
-            
-            for (const i of itensReqCache) { 
-                await window.db.from('requisicao_itens').update({ qtd_enviada: i.qtd_aprovada }).eq('id', i.id); 
-            }
-            
-            formFoiAlterado = false;
-            window.appAlert('Sucesso', 'Materiais despachados com sucesso!', 'success');
-            modalReq.style.display = 'none'; await buscarRequisicoes();
-        } catch (e) { console.error(e); window.appAlert('Erro', 'Falha ao despachar pedido.', 'error'); }
+        const { error: errReq } = await window.db.from('requisicoes')
+            .update({ status: 'ENVIADA', numero_pedido: num, dados_envio: transp })
+            .eq('id', reqEmEdicaoId);
+        if (errReq) throw errReq;
+        
+        for (const i of itensReqCache) {
+            const { error: errItem } = await window.db.from('requisicao_itens').update({ qtd_enviada: i.qtd_aprovada }).eq('id', i.id);
+            if (errItem) throw errItem;
+        }
+        
+        formFoiAlterado = false;
+        window.appAlert('Sucesso', 'Materiais despachados com sucesso!', 'success');
+        await buscarRequisicoes();
     }
 
     async function receberRequisicao() {
-        try {
-            let divergencias = [];
-            for (const i of itensReqCache) {
-                const qtdOrigem = i.qtd_aprovada !== null ? Number(i.qtd_aprovada) : Number(i.qtd_solicitada);
-                const receb = qtdOrigem === 0 ? 0 : (i.qtd_recebida !== null ? Number(i.qtd_recebida) : qtdOrigem);
-                await window.db.from('requisicao_itens').update({ qtd_recebida: receb }).eq('id', i.id);
+        let divergencias = [];
+        for (const i of itensReqCache) {
+            const qtdOrigem = i.qtd_aprovada !== null ? Number(i.qtd_aprovada) : Number(i.qtd_solicitada);
+            const receb = qtdOrigem === 0 ? 0 : (i.qtd_recebida !== null ? Number(i.qtd_recebida) : qtdOrigem);
+            const { error: errItem } = await window.db.from('requisicao_itens').update({ qtd_recebida: receb }).eq('id', i.id);
+            if (errItem) throw errItem;
 
-                if (qtdOrigem !== receb) {
-                    divergencias.push({
-                        requisicao_id: reqEmEdicaoId,
-                        produto_id: i.produto_id,
-                        qtd_enviada: qtdOrigem,
-                        qtd_recebida: receb,
-                        justificativa: 'Divergência de conferência no recebimento.'
-                    });
-                }
+            if (qtdOrigem !== receb) {
+                divergencias.push({
+                    requisicao_id: reqEmEdicaoId,
+                    produto_id: i.produto_id,
+                    qtd_enviada: qtdOrigem,
+                    qtd_recebida: receb,
+                    justificativa: 'Divergência de conferência no recebimento.'
+                });
             }
+        }
 
-            if (divergencias.length > 0) {
-                await window.db.from('requisicoes').update({ status: 'DIVERGENCIA' }).eq('id', reqEmEdicaoId);
-                await window.db.from('requisicao_divergencias').insert(divergencias);
-                window.appAlert('Recebido com Divergência', `Recebimento concluído. Foram reportadas divergências em ${divergencias.length} item(ns).`, 'warning', 4500);
-            } else {
-                await window.db.from('requisicoes').update({ status: 'CONCLUIDA' }).eq('id', reqEmEdicaoId);
-                window.appAlert('Sucesso', 'Recebimento concluído sem divergências!', 'success');
-            }
+        if (divergencias.length > 0) {
+            const { error: errReq } = await window.db.from('requisicoes').update({ status: 'DIVERGENCIA' }).eq('id', reqEmEdicaoId);
+            if (errReq) throw errReq;
+            const { error: errDiv } = await window.db.from('requisicao_divergencias').insert(divergencias);
+            if (errDiv) throw errDiv;
+            window.appAlert('Recebido com Divergência', `Recebimento concluído. Foram reportadas divergências em ${divergencias.length} item(ns).`, 'warning', 4500);
+        } else {
+            const { error: errReq } = await window.db.from('requisicoes').update({ status: 'CONCLUIDA' }).eq('id', reqEmEdicaoId);
+            if (errReq) throw errReq;
+            window.appAlert('Sucesso', 'Recebimento concluído sem divergências!', 'success');
+        }
 
-            formFoiAlterado = false;
-            modalReq.style.display = 'none';
-            await buscarRequisicoes();
-        } catch (e) { console.error(e); window.appAlert('Erro', 'Falha ao processar recebimento.', 'error'); }
+        formFoiAlterado = false;
+        await buscarRequisicoes();
     }
 
     // ================= GESTÃO DE IMPRESSÃO E ANEXO DE PDF =================

@@ -1,7 +1,8 @@
-// js/admin.js
 window.usuarioPermissoes = {};
 window.isAdminSistema = false;
 window.ajusteEstoqueAutoAbrirAlmoxId = null;
+let confirmFocusTimers = [];
+let alertTimeout = null;
 
 // Formatação visual padrão de 6 algarismos para códigos de Almoxarifados e Produtos
 window.fmtCod = function(codigo) {
@@ -232,7 +233,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
-function toggleDropdown(id) {
+function toggleDropdown(id, focarPrimeiro = false) {
     document.querySelectorAll('.dropdown-menu').forEach(el => { if (el.id !== id) el.classList.remove('show'); });
     const menu = document.getElementById(id);
     if (menu) {
@@ -244,6 +245,12 @@ function toggleDropdown(id) {
             if (rect.right > window.innerWidth - 10) {
                 menu.style.left = 'auto';
                 menu.style.right = '0';
+            }
+            if (focarPrimeiro) {
+                const primeiroItem = Array.from(menu.querySelectorAll('a')).find(
+                    a => window.getComputedStyle(a).display !== 'none'
+                );
+                if (primeiroItem) setTimeout(() => primeiroItem.focus(), 20);
             }
         }
     }
@@ -903,9 +910,24 @@ async function fazerLogout() {
 }
 
 // ================= UTILITÁRIO GLOBAL: POP-UPS E CONFIRMAÇÕES =================
-let alertTimeout = null;
 
 window.appConfirm = function(title, message, type = 'warning', confirmText = 'Confirmar', cancelText = 'Cancelar') {
+    if (!document.getElementById('style-cnx-popup-focus')) {
+        const style = document.createElement('style');
+        style.id = 'style-cnx-popup-focus';
+        style.textContent = `
+            #global-popup .popup-btn:focus,
+            #global-popup .popup-btn:focus-visible,
+            #global-popup .popup-btn.cnx-popup-focused {
+                outline: 3px solid var(--cnx-orange) !important;
+                outline-offset: 2px !important;
+                box-shadow: 0 0 0 4px rgba(242, 101, 34, 0.25) !important;
+                transform: translateY(-1px);
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
     return new Promise((resolve) => {
         const popup = document.getElementById('global-popup');
         const titleEl = document.getElementById('popup-title');
@@ -915,16 +937,21 @@ window.appConfirm = function(title, message, type = 'warning', confirmText = 'Co
         const btnCancel = document.getElementById('popup-btn-cancel');
 
         if (alertTimeout) clearTimeout(alertTimeout);
+        confirmFocusTimers.forEach(t => clearTimeout(t));
+        confirmFocusTimers = [];
+
+        const elementoAnterior = document.activeElement;
 
         titleEl.innerText = title;
         msgEl.innerHTML = message;
-        
+
         btnConfirm.innerText = confirmText;
         btnCancel.innerText = cancelText;
 
         iconEl.className = 'popup-icon-wrapper';
         btnConfirm.className = 'popup-btn confirm';
-        
+        btnCancel.className = 'popup-btn cancel';
+
         let iconName = 'info';
         if (type === 'warning') { iconName = 'alert-triangle'; iconEl.classList.add('warning'); }
         else if (type === 'error' || type === 'danger') { iconName = 'alert-circle'; iconEl.classList.add('error'); btnConfirm.classList.add('danger'); }
@@ -934,21 +961,86 @@ window.appConfirm = function(title, message, type = 'warning', confirmText = 'Co
         iconEl.innerHTML = `<i data-lucide="${iconName}"></i>`;
         lucide.createIcons();
 
+        const aplicarFocoBotao = (btnAlvo) => {
+            if (!popup.classList.contains('show') || !btnAlvo) return;
+            btnConfirm.classList.remove('cnx-popup-focused');
+            btnCancel.classList.remove('cnx-popup-focused');
+            btnAlvo.classList.add('cnx-popup-focused');
+            try { btnAlvo.focus({ preventScroll: true }); } catch { btnAlvo.focus(); }
+        };
+
+        const onFocusConfirm = () => {
+            btnCancel.classList.remove('cnx-popup-focused');
+            btnConfirm.classList.add('cnx-popup-focused');
+        };
+        const onFocusCancel = () => {
+            btnConfirm.classList.remove('cnx-popup-focused');
+            btnCancel.classList.add('cnx-popup-focused');
+        };
+
+        btnConfirm.addEventListener('focus', onFocusConfirm);
+        btnCancel.addEventListener('focus', onFocusCancel);
+
+        const onKeyDownPopup = (e) => {
+            if (!popup.classList.contains('show')) return;
+
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (btnConfirm.classList.contains('cnx-popup-focused') || document.activeElement === btnConfirm) {
+                    aplicarFocoBotao(btnCancel);
+                } else {
+                    aplicarFocoBotao(btnConfirm);
+                }
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (btnConfirm.classList.contains('cnx-popup-focused') || document.activeElement === btnConfirm) {
+                    handleConfirm();
+                } else {
+                    handleCancel();
+                }
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                handleCancel();
+            }
+        };
+
         const handleConfirm = () => { fechar(); resolve(true); };
         const handleCancel = () => { fechar(); resolve(false); };
-        
+
         btnConfirm.onclick = handleConfirm;
         btnCancel.onclick = handleCancel;
-        
+
         btnConfirm.style.display = 'flex';
         btnCancel.style.display = 'flex';
 
         popup.classList.add('show');
+        document.addEventListener('keydown', onKeyDownPopup, true);
+
+        // Aplica foco inicial seguro no Cancelar/Sair após o paint e reforça após a transição
+        requestAnimationFrame(() => aplicarFocoBotao(btnCancel));
+        confirmFocusTimers.push(setTimeout(() => {
+            if (popup.classList.contains('show') && document.activeElement !== btnConfirm) {
+                aplicarFocoBotao(btnCancel);
+            }
+        }, 90));
 
         function fechar() {
+            confirmFocusTimers.forEach(t => clearTimeout(t));
+            confirmFocusTimers = [];
+            document.removeEventListener('keydown', onKeyDownPopup, true);
+            btnConfirm.removeEventListener('focus', onFocusConfirm);
+            btnCancel.removeEventListener('focus', onFocusCancel);
+            btnConfirm.classList.remove('cnx-popup-focused');
+            btnCancel.classList.remove('cnx-popup-focused');
             popup.classList.remove('show');
             btnConfirm.onclick = null;
             btnCancel.onclick = null;
+            if (elementoAnterior && typeof elementoAnterior.focus === 'function' && document.body.contains(elementoAnterior)) {
+                try { elementoAnterior.focus(); } catch {}
+            }
         }
     });
 };
@@ -1681,10 +1773,10 @@ function renderizarSidebar() {
             if (janelasAbertas[item.id] && item.id !== idAtual) {
                 itemsHtml += `
                     <div class="sidebar-item">
-                        <div class="item-info" onclick="restaurarJanela('${item.id}')" style="flex:1;">
+                        <div class="item-info" tabindex="0" data-rota="${item.id}" onclick="restaurarJanela('${item.id}')" style="flex:1;">
                             <i data-lucide="${item.icone}" class="item-icon"></i> ${item.nome}
                         </div>
-                        <button class="btn-close-sidebar" onclick="fecharJanelaPeloSidebar(event, '${item.id}')" title="Fechar Tela">
+                        <button type="button" class="btn-close-sidebar" onclick="fecharJanelaPeloSidebar(event, '${item.id}')" title="Fechar Tela (Del)">
                             <i data-lucide="x"></i>
                         </button>
                     </div>
@@ -1698,10 +1790,10 @@ function renderizarSidebar() {
         html += `
             <div class="sidebar-category">Sistema</div>
             <div class="sidebar-item">
-                <div class="item-info" onclick="restaurarJanela('configuracoes')" style="flex:1;">
+                <div class="item-info" tabindex="0" data-rota="configuracoes" onclick="restaurarJanela('configuracoes')" style="flex:1;">
                     <i data-lucide="settings" class="item-icon"></i> Configurações
                 </div>
-                <button class="btn-close-sidebar" onclick="fecharJanelaPeloSidebar(event, 'configuracoes')" title="Fechar Tela">
+                <button type="button" class="btn-close-sidebar" onclick="fecharJanelaPeloSidebar(event, 'configuracoes')" title="Fechar Tela (Del)">
                     <i data-lucide="x"></i>
                 </button>
             </div>
@@ -1786,9 +1878,9 @@ async function navegarPara(rota) {
     currentFrame.innerHTML = `
         <div class="window-controls-trigger"></div>
         <div class="window-controls">
-            <button class="w-btn minimize" onclick="minimizarJanela('${rota}')" title="Minimizar"><i data-lucide="minus"></i></button>
-            <button class="w-btn maximize" onclick="toggleMaximizar('${rota}')" title="Maximizar"><i data-lucide="maximize-2"></i></button>
-            <button class="w-btn close" onclick="fecharJanela('${rota}')" title="Fechar"><i data-lucide="x"></i></button>
+            <button class="w-btn minimize" data-shortcut="-" onclick="minimizarJanela('${rota}')" title="Minimizar (Alt + -)"><i data-lucide="minus"></i></button>
+            <button class="w-btn maximize" data-shortcut="+" onclick="toggleMaximizar('${rota}')" title="Maximizar / Restaurar (Alt + +)"><i data-lucide="maximize-2"></i></button>
+            <button class="w-btn close" onclick="fecharJanela('${rota}')" title="Fechar (ESC)"><i data-lucide="x"></i></button>
         </div>
         <div class="content-injector" style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
             <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; color:var(--cnx-blue);">
@@ -2461,4 +2553,1140 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
 
     requestAnimationFrame(() => overlay.classList.add('show'));
     return overlay;
+};
+
+// ================= NAVEGAÇÃO POR TECLADO EM TABELAS (SETAS ↑ / ↓ + ENTER) =================
+(function setupNavegacaoTecladoTabelas() {
+    if (!document.getElementById('style-cnx-row-selected')) {
+        const style = document.createElement('style');
+        style.id = 'style-cnx-row-selected';
+        style.textContent = `
+            .data-table tbody tr.cnx-row-selected,
+            .data-table tbody tr.cnx-row-selected:hover {
+                background-color: #ffedd5 !important;
+                box-shadow: inset 3px 0 0 var(--cnx-orange) !important;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function haOverlayAberto() {
+        if (document.querySelector('.dropdown-menu.show')) return true;
+
+        const popup = document.getElementById('global-popup');
+        if (popup && popup.classList.contains('show')) return true;
+
+        const hist = document.getElementById('global-historico-modal');
+        if (hist && hist.classList.contains('show')) return true;
+
+        const sessao = document.getElementById('modal-sessao-expirando');
+        if (sessao && sessao.classList.contains('show')) return true;
+
+        return Array.from(document.querySelectorAll('.modal-overlay')).some(
+            m => window.getComputedStyle(m).display !== 'none'
+        );
+    }
+
+    function obterTbodyAtivo() {
+        if (!idAtual || idAtual === 'dashboard') return null;
+        const frame = document.getElementById(`janela-${idAtual}`);
+        if (!frame) return null;
+
+        const tbodies = Array.from(frame.querySelectorAll('.data-table tbody'));
+        return tbodies.find(tb => {
+            const rect = tb.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+        }) || null;
+    }
+
+    function obterLinhasNavegaveis(tbody) {
+        return Array.from(tbody.querySelectorAll('tr')).filter(tr => {
+            if (tr.classList.contains('scroll-load-more-row')) return false;
+            if (tr.querySelector('td[colspan]')) return false;
+            return window.getComputedStyle(tr).display !== 'none';
+        });
+    }
+
+    function selecionarLinha(tbody, novaLinha) {
+        if (!tbody || !novaLinha) return;
+        tbody.querySelectorAll('tr.cnx-row-selected').forEach(tr => tr.classList.remove('cnx-row-selected'));
+        novaLinha.classList.add('cnx-row-selected');
+        novaLinha.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    // Seleciona a linha ao clicar com o mouse
+    document.addEventListener('click', (e) => {
+        const tr = e.target.closest('.data-table tbody tr');
+        if (!tr || tr.classList.contains('scroll-load-more-row') || tr.querySelector('td[colspan]')) return;
+        const tbody = tr.closest('tbody');
+        if (!tbody) return;
+        tbody.querySelectorAll('tr.cnx-row-selected').forEach(r => r.classList.remove('cnx-row-selected'));
+        tr.classList.add('cnx-row-selected');
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return;
+        if (haOverlayAberto()) return;
+
+        const tag = (document.activeElement?.tagName || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) {
+            return;
+        }
+
+        const tbody = obterTbodyAtivo();
+        if (!tbody) return;
+
+        const linhas = obterLinhasNavegaveis(tbody);
+        if (linhas.length === 0) return;
+
+        const atualIdx = linhas.findIndex(tr => tr.classList.contains('cnx-row-selected'));
+
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            const proxIdx = atualIdx < 0 ? 0 : Math.min(atualIdx + 1, linhas.length - 1);
+            selecionarLinha(tbody, linhas[proxIdx]);
+
+            // Se chegou perto do final, tenta carregar o próximo lote do scroll infinito
+            const sc = tbody.closest('.table-scroll-wrapper') || tbody.parentElement?.parentElement;
+            if (proxIdx >= linhas.length - 3 && sc && typeof sc._carregarMaisScroll === 'function') {
+                sc._carregarMaisScroll();
+            }
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            const prevIdx = atualIdx < 0 ? linhas.length - 1 : Math.max(atualIdx - 1, 0);
+            selecionarLinha(tbody, linhas[prevIdx]);
+        } else if (e.key === 'Enter' && atualIdx >= 0) {
+            const trSel = linhas[atualIdx];
+            const btnAcao = trSel.querySelector('.btn-ver, .btn-editar, button[title*="Visualizar"]');
+            if (btnAcao) {
+                e.preventDefault();
+                btnAcao.click();
+            }
+        }
+    });
+})();
+
+// ================= MOTOR GLOBAL DE ATALHOS (ALT + LETRA), MENU LATERAL, ALTERNADOR RÁPIDO, ABAS E CATÁLOGO =================
+(function setupAtalhosTecladoGlobal() {
+    if (!document.getElementById('style-cnx-shortcuts')) {
+        const style = document.createElement('style');
+        style.id = 'style-cnx-shortcuts';
+        style.textContent = `
+            body.cnx-alt-pressed [data-shortcut] {
+                position: relative;
+            }
+            body.cnx-alt-pressed [data-shortcut]::before {
+                content: attr(data-shortcut);
+                position: absolute;
+                top: -6px;
+                right: -6px;
+                background: var(--cnx-blue);
+                color: #ffffff;
+                border: 1.5px solid #ffffff;
+                font-size: 0.6rem;
+                font-weight: 900;
+                text-transform: uppercase;
+                line-height: 1;
+                padding: 2px 5px;
+                border-radius: 4px;
+                box-shadow: 0 2px 6px rgba(0,0,0,0.28);
+                z-index: 50;
+                pointer-events: none;
+            }
+            .top-header .nav-btn:focus-visible,
+            .top-header .btn-logout:focus-visible {
+                outline: 2px solid #ffffff !important;
+                outline-offset: 2px;
+                border-radius: 6px;
+            }
+            .dropdown-menu a:focus,
+            .dropdown-menu a:focus-visible {
+                outline: none !important;
+                background-color: #fff7ed !important;
+                color: var(--cnx-orange) !important;
+                box-shadow: inset 3px 0 0 var(--cnx-orange);
+            }
+            /* Botão minimizar injetado nos cabeçalhos dos modais */
+            .cnx-btn-min-modal {
+                background: none;
+                border: none;
+                color: rgba(255, 255, 255, 0.75);
+                cursor: pointer;
+                padding: 4px;
+                border-radius: 4px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                transition: background-color 0.15s ease, color 0.15s ease;
+            }
+            .cnx-btn-min-modal:hover {
+                background: rgba(255, 255, 255, 0.14);
+                color: #ffffff;
+            }
+            /* Destaque de foco nas abas ao navegar via Tab */
+            .tab-btn:focus-visible,
+            .tab-form-btn:focus-visible {
+                outline: 2px solid var(--cnx-orange) !important;
+                outline-offset: -2px;
+                border-radius: 4px;
+            }
+            /* Menu lateral fixado via Alt + T */
+            #sidebar-panel.cnx-sidebar-open {
+                transform: translateX(0) !important;
+                left: 0 !important;
+                opacity: 1 !important;
+                visibility: visible !important;
+                pointer-events: auto !important;
+                box-shadow: 8px 0 28px rgba(15, 23, 42, 0.25) !important;
+            }
+            #sidebar-panel .sidebar-item .item-info {
+                padding: 6px 10px;
+                border-radius: 6px;
+                transition: background-color 0.15s ease, color 0.15s ease;
+            }
+            #sidebar-panel .sidebar-item .item-info:focus,
+            #sidebar-panel .sidebar-item .item-info:focus-visible {
+                outline: none !important;
+                background-color: #fff7ed !important;
+                color: var(--cnx-orange) !important;
+                box-shadow: inset 3px 0 0 var(--cnx-orange);
+            }
+            /* Painel Flutuante de Alternância Rápida (Alt + ') */
+            #cnx-window-switcher {
+                position: fixed;
+                inset: 0;
+                z-index: 19000;
+                background: rgba(15, 23, 42, 0.48);
+                backdrop-filter: blur(4px);
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 1.5rem;
+            }
+            #cnx-window-switcher.show {
+                display: flex;
+            }
+            .cnx-switcher-box {
+                background: #0f172a;
+                color: #f8fafc;
+                border: 1px solid #334155;
+                border-radius: 14px;
+                padding: 1.15rem 1.25rem;
+                width: 100%;
+                max-width: 680px;
+                box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
+            }
+            .cnx-switcher-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin-bottom: 0.75rem;
+                padding-bottom: 0.6rem;
+                border-bottom: 1px solid #1e293b;
+                font-size: 0.78rem;
+                font-weight: 800;
+                color: #cbd5e1;
+            }
+            .cnx-switcher-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+                gap: 10px;
+                padding: 6px 4px;
+                max-height: 55vh;
+                overflow-y: auto;
+            }
+            .cnx-switcher-card {
+                background: #1e293b;
+                border: 2px solid transparent;
+                border-radius: 10px;
+                padding: 0.9rem 0.75rem;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                text-align: center;
+                cursor: pointer;
+                transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+                user-select: none;
+            }
+            .cnx-switcher-card:hover {
+                background: #273549;
+            }
+            .cnx-switcher-card.active {
+                background: rgba(242, 101, 34, 0.16);
+                border-color: var(--cnx-orange);
+                transform: translateY(-2px);
+                box-shadow: 0 8px 20px -6px rgba(242, 101, 34, 0.45);
+            }
+            .cnx-switcher-card .sw-icon {
+                width: 38px;
+                height: 38px;
+                border-radius: 10px;
+                background: rgba(255, 255, 255, 0.08);
+                color: var(--cnx-orange);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .cnx-switcher-card.active .sw-icon {
+                background: var(--cnx-orange);
+                color: #ffffff;
+            }
+            .cnx-switcher-card .sw-name {
+                font-size: 0.76rem;
+                font-weight: 700;
+                color: #f8fafc;
+                line-height: 1.2;
+            }
+            .cnx-switcher-card .sw-badge {
+                font-size: 0.6rem;
+                font-weight: 800;
+                text-transform: uppercase;
+                padding: 2px 6px;
+                border-radius: 99px;
+                background: rgba(148, 163, 184, 0.16);
+                color: #94a3b8;
+            }
+            .cnx-switcher-card.active .sw-badge {
+                background: rgba(255, 255, 255, 0.16);
+                color: #fed7aa;
+            }
+            /* Modal Catálogo de Atalhos */
+            #cnx-modal-atalhos {
+                position: fixed;
+                inset: 0;
+                z-index: 19500;
+                background: rgba(15, 23, 42, 0.55);
+                backdrop-filter: blur(3px);
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 1rem;
+            }
+            #cnx-modal-atalhos.show {
+                display: flex;
+            }
+            .cnx-atalhos-box {
+                background: #ffffff;
+                border-radius: 12px;
+                width: 100%;
+                max-width: 800px;
+                max-height: 86vh;
+                display: flex;
+                flex-direction: column;
+                box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+                overflow: hidden;
+            }
+            .cnx-atalhos-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+                gap: 1rem;
+                padding: 1.25rem 1.5rem;
+                overflow-y: auto;
+                background: #f8fafc;
+            }
+            .cnx-atalhos-card {
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 8px;
+                padding: 0.9rem 1rem;
+            }
+            .cnx-atalhos-card h4 {
+                margin: 0 0 0.65rem 0;
+                padding-bottom: 0.45rem;
+                border-bottom: 1px solid #f1f5f9;
+                font-size: 0.74rem;
+                font-weight: 800;
+                text-transform: uppercase;
+                color: var(--cnx-blue);
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .cnx-atalho-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                padding: 6px 0;
+                font-size: 0.76rem;
+                color: #334155;
+                border-bottom: 1px dashed #f1f5f9;
+            }
+            .cnx-atalho-row:last-child {
+                border-bottom: none;
+            }
+            .cnx-kbd-group {
+                display: inline-flex;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 4px;
+                flex-shrink: 0;
+            }
+            .cnx-kbd {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-width: 24px;
+                padding: 2px 7px;
+                border-radius: 5px;
+                font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                font-size: 0.68rem;
+                font-weight: 800;
+                line-height: 1.3;
+                white-space: nowrap;
+            }
+            .cnx-kbd-mod {
+                background: var(--cnx-blue);
+                color: #ffffff;
+                border: 1px solid #001f42;
+                box-shadow: 0 2px 0 #001630;
+            }
+            .cnx-kbd-key {
+                background: #fff7ed;
+                color: #c2410c;
+                border: 1px solid #fdba74;
+                box-shadow: 0 2px 0 #fed7aa;
+            }
+            .cnx-kbd-action {
+                background: #f1f5f9;
+                color: #334155;
+                border: 1px solid #cbd5e1;
+                box-shadow: 0 2px 0 #e2e8f0;
+            }
+            .cnx-kbd-sep {
+                font-size: 0.68rem;
+                font-weight: 800;
+                color: #94a3b8;
+                user-select: none;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    let switcherAberto = false;
+    let switcherItens = [];
+    let switcherIdx = 0;
+
+    function visivel(el) {
+        if (!el) return false;
+        const st = window.getComputedStyle(el);
+        return st.display !== 'none' && st.visibility !== 'hidden' && !el.disabled;
+    }
+
+    function obterModalTopoAberto() {
+        const abertos = Array.from(document.querySelectorAll('.modal-overlay')).filter(
+            m => window.getComputedStyle(m).display !== 'none'
+        );
+        return abertos.length > 0 ? abertos[abertos.length - 1] : null;
+    }
+
+    // ================= CATÁLOGO DE ATALHOS =================
+    function garantirModalCatalogo() {
+        let el = document.getElementById('cnx-modal-atalhos');
+        if (!el) {
+            document.body.insertAdjacentHTML('beforeend', `
+                <div id="cnx-modal-atalhos" role="dialog" aria-label="Catálogo de Atalhos">
+                    <div class="cnx-atalhos-box">
+                        <div style="background: var(--cnx-blue); padding: 0.95rem 1.4rem; display: flex; align-items: center; justify-content: space-between;">
+                            <div style="display: flex; align-items: center; gap: 8px; color: #ffffff; font-weight: 800; font-size: 1rem;">
+                                <i data-lucide="keyboard" style="width: 20px; height: 20px; color: var(--cnx-orange);"></i>
+                                <span>Catálogo de Atalhos do Sistema</span>
+                            </div>
+                            <button type="button" id="btn-fechar-catalogo-atalhos" title="Fechar (ESC)" style="background: none; border: none; color: rgba(255,255,255,0.75); cursor: pointer; display: flex;">
+                                <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+                            </button>
+                        </div>
+
+                        <div class="cnx-atalhos-grid">
+                            <div class="cnx-atalhos-card">
+                                <h4><i data-lucide="menu" style="width:14px; color:var(--cnx-orange);"></i> Menus Principais</h4>
+                                <div class="cnx-atalho-row">
+                                    <span>Cadastros</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">C</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Movimentações</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">M</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Relatórios</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">R</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Configurações</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">G</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Sair do sistema (fora de modal)</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">S</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Navegar nos itens do menu</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-key">↑ ↓ ← →</kbd><kbd class="cnx-kbd cnx-kbd-key">Enter</kbd></span>
+                                </div>
+                            </div>
+
+                            <div class="cnx-atalhos-card">
+                                <h4><i data-lucide="app-window" style="width:14px; color:var(--cnx-orange);"></i> Janelas e Abas</h4>
+                                <div class="cnx-atalho-row">
+                                    <span>Alternador rápido de telas</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">'</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Expandir / recolher menu lateral</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">T</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Minimizar janela atual</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">-</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Maximizar / restaurar janela</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">+</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Navegar entre abas da tela</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-key">Tab</kbd><span class="cnx-kbd-sep">/</span><kbd class="cnx-kbd cnx-kbd-mod">Shift</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">Tab</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Fechar modal ou janela ativa</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-key">ESC</kbd></span>
+                                </div>
+                            </div>
+
+                            <div class="cnx-atalhos-card">
+                                <h4><i data-lucide="filter" style="width:14px; color:var(--cnx-orange);"></i> Filtros e Tabelas</h4>
+                                <div class="cnx-atalho-row">
+                                    <span>Novo registro na tela ativa</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">N</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Focar campo de busca</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">B</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Adicionar filtro</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">D</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Aplicar filtro</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">P</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Limpar todos os filtros</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">L</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Recarregar tabela</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">A</kbd></span>
+                                </div>
+                            </div>
+
+                            <div class="cnx-atalhos-card">
+                                <h4><i data-lucide="sparkles" style="width:14px; color:var(--cnx-orange);"></i> Formulários e Dicas</h4>
+                                <div class="cnx-atalho-row">
+                                    <span>Salvar formulário aberto</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">S</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Selecionar linha em consultas (lupa)</span>
+                                    <span class="cnx-kbd-group"><span class="cnx-kbd cnx-kbd-action">2 Cliques</span></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Exibir badges de atalho na tela</span>
+                                    <span class="cnx-kbd-group"><span class="cnx-kbd-sep">Segurar</span><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd></span>
+                                </div>
+                                <div class="cnx-atalho-row">
+                                    <span>Abrir / fechar este catálogo</span>
+                                    <span class="cnx-kbd-group"><kbd class="cnx-kbd cnx-kbd-key">F1</kbd><span class="cnx-kbd-sep">ou</span><kbd class="cnx-kbd cnx-kbd-mod">Alt</kbd><span class="cnx-kbd-sep">+</span><kbd class="cnx-kbd cnx-kbd-key">K</kbd></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="padding: 0.7rem 1.4rem; background: #ffffff; border-top: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; font-size: 0.72rem; color: #64748b;">
+                            <span>Dica: segure <strong>Alt</strong> a qualquer momento para visualizar as letras de atalho sobre os botões.</span>
+                            <button type="button" id="btn-ok-catalogo-atalhos" style="background: var(--cnx-blue); color: white; border: none; padding: 0.4rem 1rem; border-radius: 6px; font-weight: 700; cursor: pointer;">Entendi</button>
+                        </div>
+                    </div>
+                </div>
+            `);
+            el = document.getElementById('cnx-modal-atalhos');
+            el.addEventListener('click', (ev) => {
+                if (ev.target === el) window.fecharCatalogoAtalhos();
+            });
+            el.querySelector('#btn-fechar-catalogo-atalhos')?.addEventListener('click', window.fecharCatalogoAtalhos);
+            el.querySelector('#btn-ok-catalogo-atalhos')?.addEventListener('click', window.fecharCatalogoAtalhos);
+            if (window.lucide) lucide.createIcons();
+        }
+        return el;
+    }
+
+    window.abrirCatalogoAtalhos = function() {
+        const el = garantirModalCatalogo();
+        el.classList.add('show');
+    };
+
+    window.fecharCatalogoAtalhos = function() {
+        document.getElementById('cnx-modal-atalhos')?.classList.remove('show');
+    };
+
+    // Injeta atalhos e hints nos botões globais de filtro e Novo Registro
+    function injetarAtalhosGlobaisTela() {
+        const mapaFiltros = [
+            { seletor: '.window-frame #btn-add-filtro, .window-frame .filter-btn.add', tecla: 'd', hint: 'Adicionar filtro à lista (Alt + D)' },
+            { seletor: '.window-frame #btn-aplicar-filtro, .window-frame .filter-btn.apply', tecla: 'p', hint: 'Aplicar filtro na tabela (Alt + P)' },
+            { seletor: '.window-frame #btn-limpar-filtros, .window-frame .filter-btn.clear', tecla: 'l', hint: 'Limpar todos os filtros ativos (Alt + L)' }
+        ];
+
+        mapaFiltros.forEach(({ seletor, tecla, hint }) => {
+            document.querySelectorAll(seletor).forEach(btn => {
+                if (btn.dataset.shortcut !== tecla) btn.setAttribute('data-shortcut', tecla);
+                if (!btn.getAttribute('title')) btn.setAttribute('title', hint);
+            });
+        });
+
+        document.querySelectorAll('.window-frame .btn-novo-registro').forEach(btn => {
+            if (btn.dataset.shortcut !== 'n') btn.setAttribute('data-shortcut', 'n');
+            if (!btn.getAttribute('title')) {
+                const rotulo = (btn.innerText || 'Novo Registro').trim().replace(/\s+/g, ' ');
+                btn.setAttribute('title', `${rotulo} (Alt + N)`);
+            }
+        });
+    }
+
+    // Injeta o botão de minimizar (mouse) ao lado do "X" nos modais das janelas
+    function injetarBotoesMinimizarModais() {
+        document.querySelectorAll('.window-frame .modal-overlay .modal-header').forEach(header => {
+            if (header.querySelector('.cnx-btn-min-modal')) return;
+            const modalOverlay = header.closest('.modal-overlay');
+            if (modalOverlay && modalOverlay.id === 'modal-consulta') return;
+
+            const btnClose = header.querySelector('.btn-close-modal');
+            if (!btnClose) return;
+
+            const frame = header.closest('.window-frame');
+            const rota = frame?.id?.replace(/^janela-/, '');
+            if (!rota) return;
+
+            const btnMin = document.createElement('button');
+            btnMin.type = 'button';
+            btnMin.className = 'cnx-btn-min-modal';
+            btnMin.title = 'Minimizar Janela (Alt + -)';
+            btnMin.innerHTML = '<i data-lucide="minus" style="width: 18px; height: 18px;"></i>';
+            btnMin.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                window.minimizarJanela(rota);
+            });
+
+            if (btnClose.parentElement === header) {
+                const wrap = document.createElement('div');
+                wrap.style.cssText = 'display: flex; align-items: center; gap: 6px;';
+                header.insertBefore(wrap, btnClose);
+                wrap.appendChild(btnMin);
+                wrap.appendChild(btnClose);
+            } else {
+                btnClose.parentElement.insertBefore(btnMin, btnClose);
+            }
+
+            if (window.lucide) lucide.createIcons();
+        });
+    }
+
+    const modalMinObserver = new MutationObserver(() => {
+        injetarBotoesMinimizarModais();
+        injetarAtalhosGlobaisTela();
+    });
+    modalMinObserver.observe(document.body, { childList: true, subtree: true });
+    injetarBotoesMinimizarModais();
+    injetarAtalhosGlobaisTela();
+
+    function obterMetaTela(rota) {
+        if (rota === 'configuracoes') return { id: 'configuracoes', nome: 'Configurações', icone: 'settings' };
+        for (const items of Object.values(menuEstrutura)) {
+            const achado = items.find(i => i.id === rota);
+            if (achado) return achado;
+        }
+        return { id: rota, nome: rota, icone: 'layout-grid' };
+    }
+
+    function fecharSidebarTeclado() {
+        sidebarPanel?.classList.remove('cnx-sidebar-open');
+    }
+
+    function alternarSidebarTeclado() {
+        if (!sidebarPanel) return;
+        const vaiAbrir = !sidebarPanel.classList.contains('cnx-sidebar-open');
+        if (vaiAbrir) {
+            renderizarSidebar();
+            sidebarPanel.classList.add('cnx-sidebar-open');
+            const primeiro = sidebarPanel.querySelector('.item-info[tabindex="0"]');
+            if (primeiro) setTimeout(() => primeiro.focus(), 30);
+        } else {
+            fecharSidebarTeclado();
+        }
+    }
+
+    function garantirOverlaySwitcher() {
+        let el = document.getElementById('cnx-window-switcher');
+        if (!el) {
+            document.body.insertAdjacentHTML('beforeend', `
+                <div id="cnx-window-switcher" aria-label="Alternar entre telas abertas">
+                    <div class="cnx-switcher-box">
+                        <div class="cnx-switcher-head">
+                            <span>Telas Abertas</span>
+                            <span style="font-size: 0.68rem; color: #94a3b8; font-weight: 600;">Alt + ' para avançar · Clique ou solte Alt para abrir</span>
+                        </div>
+                        <div class="cnx-switcher-grid" id="cnx-switcher-grid"></div>
+                    </div>
+                </div>
+            `);
+            el = document.getElementById('cnx-window-switcher');
+        }
+        return el;
+    }
+
+    function renderizarCardsSwitcher() {
+        const grid = document.getElementById('cnx-switcher-grid');
+        if (!grid) return;
+
+        grid.innerHTML = switcherItens.map((item, idx) => `
+            <div class="cnx-switcher-card ${idx === switcherIdx ? 'active' : ''}" data-sw-idx="${idx}" data-sw-rota="${item.id}">
+                <div class="sw-icon"><i data-lucide="${item.icone}" style="width: 19px; height: 19px;"></i></div>
+                <div class="sw-name">${item.nome}</div>
+                <span class="sw-badge">${item.id === idAtual ? 'Atual' : 'Minimizada'}</span>
+            </div>
+        `).join('');
+
+        if (window.lucide) lucide.createIcons();
+
+        grid.querySelectorAll('.cnx-switcher-card').forEach(card => {
+            card.addEventListener('mousedown', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                const rota = card.dataset.swRota;
+                fecharSwitcher(false);
+                if (rota) navegarPara(rota);
+            });
+        });
+
+        grid.querySelector('.cnx-switcher-card.active')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function abrirOuAvancarSwitcher(reverso = false) {
+        const abertasIds = Object.keys(janelasAbertas);
+        if (abertasIds.length === 0) return;
+
+        if (!switcherAberto) {
+            const recentes = [...historicoNavegacao].reverse().filter(r => r !== 'dashboard' && janelasAbertas[r]);
+            const ordenadas = [...new Set([...recentes, ...abertasIds])];
+            switcherItens = ordenadas.map(obterMetaTela);
+
+            const idxAtual = switcherItens.findIndex(item => item.id === idAtual);
+            switcherIdx = idxAtual >= 0 ? idxAtual : 0;
+            switcherAberto = true;
+
+            fecharSidebarTeclado();
+            const overlay = garantirOverlaySwitcher();
+            renderizarCardsSwitcher();
+            overlay.classList.add('show');
+        } else {
+            const total = switcherItens.length;
+            switcherIdx = reverso
+                ? (switcherIdx - 1 + total) % total
+                : (switcherIdx + 1) % total;
+            renderizarCardsSwitcher();
+        }
+    }
+
+    function fecharSwitcher(confirmarSelecao = false) {
+        if (!switcherAberto) return;
+        const escolhida = confirmarSelecao ? switcherItens[switcherIdx]?.id : null;
+        switcherAberto = false;
+        switcherItens = [];
+        document.getElementById('cnx-window-switcher')?.classList.remove('show');
+        if (escolhida) navegarPara(escolhida);
+    }
+
+    // Fecha o menu lateral se clicar fora dele
+    document.addEventListener('click', (e) => {
+        if (sidebarPanel?.classList.contains('cnx-sidebar-open') && !sidebarPanel.contains(e.target)) {
+            fecharSidebarTeclado();
+        }
+    });
+
+    // Navegação entre abas com Tab / Shift+Tab / ← / →
+    document.addEventListener('keydown', (e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key !== 'Tab' && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+
+        const popup = document.getElementById('global-popup');
+        if (popup && popup.classList.contains('show')) return;
+        if (document.getElementById('cnx-modal-atalhos')?.classList.contains('show')) return;
+        if (document.querySelector('.top-header .dropdown-menu.show')) return;
+        if (sidebarPanel?.classList.contains('cnx-sidebar-open')) return;
+
+        const modalAtivo = obterModalTopoAberto();
+        const janelaAtiva = (idAtual && idAtual !== 'dashboard') ? document.getElementById(`janela-${idAtual}`) : null;
+        const contexto = modalAtivo || janelaAtiva;
+        if (!contexto) return;
+
+        const abas = Array.from(contexto.querySelectorAll('.tab-btn, .tab-form-btn, [role="tab"]')).filter(visivel);
+        if (abas.length < 2) return;
+
+        const focado = document.activeElement;
+        const idxFocado = abas.indexOf(focado);
+        const tag = (focado?.tagName || '').toUpperCase();
+        const emCampo = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || focado?.isContentEditable;
+
+        if (idxFocado >= 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            const voltar = (e.key === 'Tab' && e.shiftKey) || e.key === 'ArrowLeft';
+            const prox = voltar
+                ? (idxFocado - 1 + abas.length) % abas.length
+                : (idxFocado + 1) % abas.length;
+            abas[prox].click();
+            abas[prox].focus();
+            return;
+        }
+
+        if (e.key === 'Tab' && !emCampo) {
+            const idxAtiva = abas.findIndex(a => a.classList.contains('active'));
+            const base = idxAtiva >= 0 ? idxAtiva : 0;
+            const prox = e.shiftKey
+                ? (base - 1 + abas.length) % abas.length
+                : (base + 1) % abas.length;
+            e.preventDefault();
+            e.stopPropagation();
+            abas[prox].click();
+            abas[prox].focus();
+        }
+    }, true);
+
+    // Navegação por teclado dentro do menu lateral aberto via Alt + T
+    document.addEventListener('keydown', (e) => {
+        if (!sidebarPanel?.classList.contains('cnx-sidebar-open')) return;
+
+        const itens = Array.from(sidebarPanel.querySelectorAll('.item-info[tabindex="0"]'));
+
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            fecharSidebarTeclado();
+            return;
+        }
+
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            if (itens.length === 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const idxAtual = itens.indexOf(document.activeElement);
+            const prox = e.key === 'ArrowDown'
+                ? (idxAtual < 0 ? 0 : (idxAtual + 1) % itens.length)
+                : (idxAtual <= 0 ? itens.length - 1 : idxAtual - 1);
+            itens[prox].focus();
+            return;
+        }
+
+        if (e.key === 'Enter' && sidebarPanel.contains(document.activeElement)) {
+            const itemAtivo = document.activeElement.closest('.item-info');
+            if (itemAtivo) {
+                e.preventDefault();
+                e.stopPropagation();
+                fecharSidebarTeclado();
+                itemAtivo.click();
+            }
+            return;
+        }
+
+        if (e.key === 'Delete' && sidebarPanel.contains(document.activeElement)) {
+            const btnClose = document.activeElement.closest('.sidebar-item')?.querySelector('.btn-close-sidebar');
+            if (btnClose) {
+                e.preventDefault();
+                e.stopPropagation();
+                btnClose.click();
+                setTimeout(() => {
+                    const proximo = sidebarPanel.querySelector('.item-info[tabindex="0"]');
+                    if (proximo) proximo.focus();
+                }, 20);
+            }
+        }
+    }, true);
+
+    // Navegação por teclado dentro de dropdowns abertos (↑ / ↓ / Enter / Esc / ← / →)
+    document.addEventListener('keydown', (e) => {
+        const dropdownAberto = document.querySelector('.top-header .dropdown-menu.show');
+        if (!dropdownAberto) return;
+
+        const itens = Array.from(dropdownAberto.querySelectorAll('a')).filter(visivel);
+        const btnTrigger = dropdownAberto.closest('.has-dropdown')?.querySelector('.nav-btn');
+
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            dropdownAberto.classList.remove('show');
+            btnTrigger?.focus();
+            return;
+        }
+
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            if (itens.length === 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const idxAtual = itens.indexOf(document.activeElement);
+            let prox = 0;
+            if (e.key === 'ArrowDown') {
+                prox = idxAtual < 0 ? 0 : (idxAtual + 1) % itens.length;
+            } else {
+                prox = idxAtual <= 0 ? itens.length - 1 : idxAtual - 1;
+            }
+            itens[prox].focus();
+            return;
+        }
+
+        if (e.key === 'Enter' && dropdownAberto.contains(document.activeElement)) {
+            e.preventDefault();
+            e.stopPropagation();
+            document.activeElement.click();
+            return;
+        }
+
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            const botoesDrop = Array.from(document.querySelectorAll('.top-header .has-dropdown > .nav-btn')).filter(visivel);
+            const idxMenu = botoesDrop.indexOf(btnTrigger);
+            if (idxMenu >= 0 && botoesDrop.length > 1) {
+                e.preventDefault();
+                e.stopPropagation();
+                const proxMenu = e.key === 'ArrowRight'
+                    ? (idxMenu + 1) % botoesDrop.length
+                    : (idxMenu - 1 + botoesDrop.length) % botoesDrop.length;
+                botoesDrop[proxMenu].click();
+            }
+        }
+    }, true);
+
+    // Atalhos Alt + Letra / Símbolo, F1 e Alternador Rápido (Alt + ')
+    document.addEventListener('keydown', (e) => {
+        const modalAtalhos = document.getElementById('cnx-modal-atalhos');
+
+        if (e.key === 'F1') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (modalAtalhos?.classList.contains('show')) window.fecharCatalogoAtalhos();
+            else window.abrirCatalogoAtalhos();
+            return;
+        }
+
+        if (e.key === 'Escape' && modalAtalhos?.classList.contains('show')) {
+            e.preventDefault();
+            e.stopPropagation();
+            window.fecharCatalogoAtalhos();
+            return;
+        }
+
+        if (e.key === 'Escape' && switcherAberto) {
+            e.preventDefault();
+            e.stopPropagation();
+            fecharSwitcher(false);
+            return;
+        }
+
+        if (e.key === 'Alt') {
+            document.body.classList.add('cnx-alt-pressed');
+            return;
+        }
+        if (!e.altKey || e.ctrlKey || e.metaKey) return;
+
+        // Não dispara atalhos se o popup global de confirmação estiver aberto
+        const popup = document.getElementById('global-popup');
+        if (popup && popup.classList.contains('show')) return;
+
+        // Alternador rápido de telas abertas: Alt + ' (tecla Backquote no ABNT2)
+        if (e.code === 'Backquote' || e.key === "'" || e.key === '"') {
+            e.preventDefault();
+            e.stopPropagation();
+            abrirOuAvancarSwitcher(e.shiftKey);
+            return;
+        }
+
+        let tecla = String(e.key || '').toLowerCase();
+        if (!tecla || tecla.length !== 1) return;
+
+        // Catálogo de atalhos: Alt + K
+        if (tecla === 'k') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (modalAtalhos?.classList.contains('show')) window.fecharCatalogoAtalhos();
+            else window.abrirCatalogoAtalhos();
+            return;
+        }
+
+        // Expandir/recolher menu lateral: Alt + T
+        if (tecla === 't') {
+            e.preventDefault();
+            e.stopPropagation();
+            alternarSidebarTeclado();
+            return;
+        }
+
+        // Permite acionar Maximizar com Alt + = (sem precisar segurar Shift)
+        if (tecla === '=') tecla = '+';
+
+        // Minimizar (Alt + -) e Maximizar (Alt + +) funcionam mesmo com modais abertos
+        if ((tecla === '-' || tecla === '+') && idAtual && idAtual !== 'dashboard') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (tecla === '-') window.minimizarJanela(idAtual);
+            else window.toggleMaximizar(idAtual);
+            return;
+        }
+
+        const modalAtivo = obterModalTopoAberto();
+        const janelaAtiva = (idAtual && idAtual !== 'dashboard') ? document.getElementById(`janela-${idAtual}`) : null;
+
+        // 1. Procura por [data-shortcut] na hierarquia: Modal -> Janela -> Cabeçalho -> Rodapé
+        const contextos = modalAtivo
+            ? [modalAtivo]
+            : [janelaAtiva, document.querySelector('.top-header'), document.querySelector('.bottom-footer')].filter(Boolean);
+
+        for (const ctx of contextos) {
+            const alvo = ctx.querySelector(`[data-shortcut="${tecla}"]`);
+            if (visivel(alvo)) {
+                e.preventDefault();
+                alvo.click();
+                return;
+            }
+        }
+
+        // 2. Fallbacks padrão para ações internas dos módulos
+        if (modalAtivo) {
+            if (tecla === 's') {
+                const btnSalvar = modalAtivo.querySelector('.btn-save, button[id*="salvar"], button[id*="confirmar"]');
+                if (visivel(btnSalvar)) { e.preventDefault(); btnSalvar.click(); }
+            }
+            return;
+        }
+
+        if (janelaAtiva) {
+            if (tecla === 'n') {
+                const btnNovo = janelaAtiva.querySelector('.btn-novo-registro');
+                if (visivel(btnNovo)) { e.preventDefault(); btnNovo.click(); return; }
+            }
+            if (tecla === 'b') {
+                const inpBusca = janelaAtiva.querySelector('#filtro-valor-texto, .filter-input');
+                if (visivel(inpBusca)) { e.preventDefault(); inpBusca.focus(); inpBusca.select?.(); return; }
+            }
+            if (tecla === 'a') {
+                const btnRef = janelaAtiva.querySelector('#btn-refresh-grid, button[id*="refresh"]');
+                if (visivel(btnRef)) { e.preventDefault(); btnRef.click(); return; }
+            }
+        }
+    }, true);
+
+    window.addEventListener('keyup', (e) => {
+        if (e.key === 'Alt') {
+            document.body.classList.remove('cnx-alt-pressed');
+            if (switcherAberto) fecharSwitcher(true);
+        }
+    });
+    window.addEventListener('blur', () => {
+        document.body.classList.remove('cnx-alt-pressed');
+        if (switcherAberto) fecharSwitcher(false);
+    });
+})();
+
+// ================= SELEÇÃO POR DUPLO CLIQUE NA LINHA INTEIRA (MODAIS DE CONSULTA / LUPA) =================
+(function setupCliqueLinhaConsultaGlobal() {
+    if (!document.getElementById('style-cnx-consulta-row')) {
+        const style = document.createElement('style');
+        style.id = 'style-cnx-consulta-row';
+        style.textContent = `
+            .modal-overlay[id*="consulta"] tbody tr:has(button:not(:disabled)),
+            .modal-overlay[id*="busca"] tbody tr:has(button:not(:disabled)),
+            .modal-overlay[id*="seletor"] tbody tr:has(button:not(:disabled)) {
+                cursor: pointer;
+                user-select: none;
+                transition: background-color 0.15s ease;
+            }
+            .modal-overlay[id*="consulta"] tbody tr:has(button:not(:disabled)):hover,
+            .modal-overlay[id*="busca"] tbody tr:has(button:not(:disabled)):hover,
+            .modal-overlay[id*="seletor"] tbody tr:has(button:not(:disabled)):hover {
+                background-color: #fff7ed !important;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function obterBotaoSelecaoLinha(tr) {
+        if (!tr) return null;
+        const modal = tr.closest('.modal-overlay');
+        if (!modal || window.getComputedStyle(modal).display === 'none') return null;
+
+        const idModal = String(modal.id || '').toLowerCase();
+        const ehModalConsulta = idModal.includes('consulta') || idModal.includes('busca') || idModal.includes('seletor');
+
+        const btn = tr.querySelector(
+            'button[onclick*="selecionar"], button[onclick*="adicionar"], button[title*="Selecionar"], button[title*="Adicionar"]'
+        ) || (ehModalConsulta ? tr.querySelector('button:not(:disabled)') : null);
+
+        return (btn && !btn.disabled) ? btn : null;
+    }
+
+    // Aplica o hint global automaticamente ao passar o mouse sobre linhas selecionáveis
+    document.addEventListener('mouseover', (e) => {
+        const tr = e.target.closest('.modal-overlay tbody tr');
+        if (!tr || tr.dataset.cnxDblclickHint === '1') return;
+
+        if (obterBotaoSelecaoLinha(tr)) {
+            if (!tr.getAttribute('title')) {
+                tr.setAttribute('title', 'Clique duas vezes para selecionar');
+            }
+            tr.dataset.cnxDblclickHint = '1';
+        }
+    });
+
+    // Dispara a seleção com 2 cliques em qualquer área da linha
+    document.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button, a, input, select, textarea, label')) return;
+
+        const tr = e.target.closest('.modal-overlay tbody tr');
+        const btnSelecionar = obterBotaoSelecaoLinha(tr);
+
+        if (btnSelecionar) {
+            e.preventDefault();
+            btnSelecionar.click();
+        }
+    });
+})();
+
+// ================= HELPER GLOBAL: CONFIRMAR E SALVAR SEM "PISCAR" O FORMULÁRIO =================
+window.confirmarESalvarModal = async function(modalEl, {
+    titulo = 'Confirmar Gravação',
+    mensagem = 'Deseja salvar as alterações realizadas?',
+    tipo = 'info',
+    textoConfirmar = 'Confirmar',
+    textoCancelar = 'Cancelar',
+    onSalvar
+} = {}) {
+    if (typeof onSalvar !== 'function') return false;
+
+    const conf = await window.appConfirm(titulo, mensagem, tipo, textoConfirmar, textoCancelar);
+    if (!conf) return false;
+
+    const displayAnterior = modalEl ? (modalEl.style.display || 'flex') : null;
+    if (modalEl) modalEl.style.display = 'none';
+
+    try {
+        await onSalvar();
+        return true;
+    } catch (err) {
+        if (modalEl && displayAnterior) modalEl.style.display = displayAnterior;
+        console.error('Erro ao salvar registro:', err);
+        window.appAlert('Erro de Gravação', err?.message || 'Não foi possível salvar os dados.', 'error', 4000);
+        return false;
+    }
 };
