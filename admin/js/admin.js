@@ -694,6 +694,7 @@ async function carregarPainelPendenciasHome(exibirLoading = false) {
             #painel-pendencias-home .painel-pend-secao {
                 padding: 0 !important;
                 margin: 0 !important;
+                border: none !important;
             }
             #painel-pendencias-home .painel-pend-sub {
                 font-size: 0.72rem !important;
@@ -3986,7 +3987,7 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 color: #e2e8f0 !important;
             }
 
-            /* Janelas, Containers e Cabeçalhos de Módulo */
+            /* ================= JANELAS, CONTAINERS E CABEÇALHOS DE MÓDULO ================= */
             body.dark-mode .window-frame,
             body.dark-mode .modulo-container,
             body.dark-mode .modulo-header,
@@ -4007,7 +4008,7 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 color: #94a3b8 !important;
             }
 
-            /* Barra de Filtros, Botões de Filtro e Área de Tags */
+            /* ================= BARRA DE FILTROS, INPUTS E TAGS ================= */
             body.dark-mode .filter-bar,
             body.dark-mode .active-filters-area {
                 background-color: #1e293b !important;
@@ -4060,8 +4061,6 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 background-color: #334155 !important;
                 color: #ffffff !important;
             }
-
-            /* Tags de Filtros Ativos */
             body.dark-mode .tags-container > div,
             body.dark-mode .tags-dropdown-content > div,
             body.dark-mode .btn-more-tags {
@@ -4079,7 +4078,7 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 border-bottom-color: #334155 !important;
             }
 
-            /* Tabelas, Cabeçalhos Internos e Ações */
+            /* ================= TABELAS E AÇÕES ================= */
             body.dark-mode .table-container,
             body.dark-mode .table-scroll-wrapper {
                 background-color: #0f172a !important;
@@ -4119,9 +4118,9 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
             body.dark-mode .table-scroll-wrapper td[style*="cnx-blue"] {
                 color: #93c5fd !important;
             }
-            /* Ícones de ação nas linhas da tabela */
             body.dark-mode .data-table tbody button[style*="cnx-blue"],
             body.dark-mode .table-scroll-wrapper tbody button[style*="cnx-blue"],
+            body.dark-mode .modal-overlay tbody button[style*="cnx-blue"],
             body.dark-mode .data-table tbody .btn-ver,
             body.dark-mode .data-table tbody .btn-hist,
             body.dark-mode .data-table tbody .btn-historico,
@@ -4129,6 +4128,8 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 color: #93c5fd !important;
             }
             body.dark-mode .data-table tbody button[style*="cnx-blue"]:hover,
+            body.dark-mode .table-scroll-wrapper tbody button[style*="cnx-blue"]:hover,
+            body.dark-mode .modal-overlay tbody button[style*="cnx-blue"]:hover,
             body.dark-mode .data-table tbody .btn-ver:hover,
             body.dark-mode .data-table tbody .btn-hist:hover,
             body.dark-mode .data-table tbody .btn-historico:hover,
@@ -4145,20 +4146,7 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 background-color: #1e293b !important;
             }
 
-            /* Botão discreto "Fechar tudo" no Menu Lateral */
-            #sidebar-panel .btn-close-all-sidebar:hover {
-                color: #ef4444 !important;
-                background-color: rgba(239, 68, 68, 0.1) !important;
-            }
-            body.dark-mode #sidebar-panel .btn-close-all-sidebar {
-                color: #94a3b8 !important;
-            }
-            body.dark-mode #sidebar-panel .btn-close-all-sidebar:hover {
-                color: #f87171 !important;
-                background-color: rgba(239, 68, 68, 0.18) !important;
-            }
-
-            /* Modais, Barra de Abas, Cards Internos e Painéis Específicos */
+            /* ================= MODAIS, ABAS, CONSULTAS E PAINÉIS INTERNOS ================= */
             body.dark-mode .modal-box,
             body.dark-mode .modal-content-scroll,
             body.dark-mode .cnx-atalhos-box {
@@ -4166,10 +4154,17 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 color: #e2e8f0 !important;
                 border: 1px solid #334155;
             }
+            body.dark-mode .modal-overlay .modal-header,
             body.dark-mode .modal-box > div:has(.tab-btn),
             body.dark-mode .modal-box > div:has(.tab-form-btn) {
                 background-color: #1e293b !important;
                 border-bottom-color: #334155 !important;
+                color: #f8fafc !important;
+            }
+            body.dark-mode .modal-overlay .modal-header h3,
+            body.dark-mode .modal-overlay .modal-header span,
+            body.dark-mode .modal-overlay .modal-header .btn-close-modal {
+                color: #f8fafc !important;
             }
             body.dark-mode .tab-btn,
             body.dark-mode .tab-form-btn {
@@ -4179,11 +4174,30 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
             body.dark-mode .tab-form-btn.active {
                 color: #ffffff !important;
             }
-            body.dark-mode .modal-content-scroll div[style*="background: #f8fafc"],
-            body.dark-mode .modal-content-scroll div[style*="background: white"] {
+            body.dark-mode .modal-box div[style*="background: #f8fafc"],
+            body.dark-mode .modal-box div[style*="background:#f8fafc"],
+            body.dark-mode .modal-box div[style*="background: white"],
+            body.dark-mode .modal-box div[style*="background:white"] {
                 background-color: #1e293b !important;
                 border-color: #334155 !important;
                 color: #e2e8f0 !important;
+            }
+            body.dark-mode .modal-box button[style*="background: white"],
+            body.dark-mode .modal-box button[style*="background:white"] {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .modal-box button[style*="background: white"]:hover,
+            body.dark-mode .modal-box button[style*="background:white"]:hover {
+                background-color: #334155 !important;
+                color: #ffffff !important;
+            }
+            body.dark-mode .modal-box [style*="background: #fff7ed"],
+            body.dark-mode .modal-box [style*="background:#fff7ed"] {
+                background-color: rgba(242, 101, 34, 0.16) !important;
+                border-color: var(--cnx-orange) !important;
+                color: #fdba74 !important;
             }
             body.dark-mode .modal-content-scroll div[style*="border-bottom: 1px solid #e2e8f0"] {
                 border-bottom-color: #334155 !important;
@@ -4191,10 +4205,27 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
             body.dark-mode .modal-content-scroll hr {
                 border-top-color: #334155 !important;
             }
-            body.dark-mode .modal-content-scroll span[style*="cnx-blue"],
-            body.dark-mode .modal-content-scroll label[style*="cnx-blue"],
+            body.dark-mode .modal-box span[style*="cnx-blue"],
+            body.dark-mode .modal-box label[style*="cnx-blue"],
+            body.dark-mode .modal-box td[style*="cnx-blue"],
+            body.dark-mode .modal-box td span[style*="cnx-blue"],
+            body.dark-mode .modal-box td strong[style*="cnx-blue"],
+            body.dark-mode .modal-box td div[style*="cnx-blue"],
             body.dark-mode #lbl-user-solicitante {
                 color: #93c5fd !important;
+            }
+            body.dark-mode .modal-footer,
+            body.dark-mode .cnx-atalhos-grid {
+                background-color: #1e293b !important;
+                border-top-color: #334155 !important;
+            }
+
+            /* Linha selecionada / hover nos Modais de Consulta (Lupa) */
+            body.dark-mode .modal-overlay[id*="consulta"] tbody tr:has(button:not(:disabled)):hover,
+            body.dark-mode .modal-overlay[id*="busca"] tbody tr:has(button:not(:disabled)):hover,
+            body.dark-mode .modal-overlay[id*="seletor"] tbody tr:has(button:not(:disabled)):hover {
+                background-color: rgba(242, 101, 34, 0.22) !important;
+                color: #ffffff !important;
             }
 
             /* Aba 4 de Requisições (Expedição / Faturamento) */
@@ -4222,7 +4253,37 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 color: #86efac !important;
             }
 
-            /* Usuários: Avatar e Matriz de Permissões */
+            /* Ajuste de Estoque: Tabela de Equipamentos e Cards de Almoxarifados Pendentes */
+            body.dark-mode #janela-ajuste_estoque .modal-box tbody td {
+                background-color: transparent !important;
+                border-color: #1e293b !important;
+            }
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="background: #fff" i],
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="background:#fff" i],
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="background-color: #fff" i],
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="background-color:#fff" i],
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="background: white" i],
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="background:white" i],
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="background-color: white" i],
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="background-color:white" i],
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="255, 255, 255"] {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="#fff7ed" i],
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="#ffedd5" i] {
+                background-color: rgba(242, 101, 34, 0.18) !important;
+                border-color: var(--cnx-orange) !important;
+                color: #fdba74 !important;
+            }
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="border-color: var(--cnx-orange)" i],
+            body.dark-mode #janela-ajuste_estoque .modal-box [style*="solid var(--cnx-orange)" i] {
+                background-color: rgba(242, 101, 34, 0.14) !important;
+                border-color: var(--cnx-orange) !important;
+            }
+
+            /* ================= USUÁRIOS E CONFIGURAÇÕES ================= */
             body.dark-mode #avatar-preview-container {
                 background-color: #0f172a !important;
                 border-color: #475569 !important;
@@ -4254,12 +4315,22 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 border-color: #334155 !important;
                 color: #e2e8f0 !important;
             }
-
-            body.dark-mode .modal-footer,
-            body.dark-mode .cnx-atalhos-grid {
+            body.dark-mode .cnx-tema-card {
                 background-color: #1e293b !important;
-                border-top-color: #334155 !important;
+                border-color: #334155 !important;
             }
+            body.dark-mode .cnx-tema-btn {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+                color: #cbd5e1 !important;
+            }
+            body.dark-mode .cnx-tema-btn.active {
+                background-color: rgba(242, 101, 34, 0.16) !important;
+                border-color: var(--cnx-orange) !important;
+                color: #ffffff !important;
+            }
+
+            /* ================= CATÁLOGO DE ATALHOS ================= */
             body.dark-mode .cnx-atalhos-card {
                 background-color: #0f172a !important;
                 border-color: #334155 !important;
@@ -4273,7 +4344,7 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 border-bottom-color: #1e293b !important;
             }
 
-            /* Pop-ups Globais (Confirmação, Alerta, Sessão) */
+            /* ================= POP-UPS GLOBAIS E HISTÓRICO ================= */
             body.dark-mode .custom-popup-box {
                 background-color: #0f172a !important;
                 color: #e2e8f0 !important;
@@ -4293,8 +4364,6 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 color: #e2e8f0 !important;
                 border: 1px solid #475569 !important;
             }
-
-            /* Modal Histórico de Alterações (Global) */
             body.dark-mode #global-historico-modal .historico-modal-box,
             body.dark-mode #global-historico-modal .modal-box,
             body.dark-mode #historico-content {
@@ -4337,7 +4406,7 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 border-color: rgba(16, 185, 129, 0.3) !important;
             }
 
-            /* Dropdowns, Divisores, Menu Lateral e Rodapé */
+            /* ================= DROPDOWNS, MENU LATERAL, RODAPÉ E PENDÊNCIAS ================= */
             body.dark-mode .dropdown-menu,
             body.dark-mode .tags-dropdown,
             body.dark-mode #sidebar-panel,
@@ -4358,6 +4427,20 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
             body.dark-mode .dropdown-menu a:hover {
                 background-color: #1e293b !important;
                 color: var(--cnx-orange) !important;
+            }
+            body.dark-mode #sidebar-panel .sidebar-item .item-info {
+                color: #e2e8f0 !important;
+            }
+            #sidebar-panel .btn-close-all-sidebar:hover {
+                color: #ef4444 !important;
+                background-color: rgba(239, 68, 68, 0.1) !important;
+            }
+            body.dark-mode #sidebar-panel .btn-close-all-sidebar {
+                color: #94a3b8 !important;
+            }
+            body.dark-mode #sidebar-panel .btn-close-all-sidebar:hover {
+                color: #f87171 !important;
+                background-color: rgba(239, 68, 68, 0.18) !important;
             }
             body.dark-mode .bottom-footer .user-name {
                 color: #f8fafc !important;
@@ -4388,25 +4471,6 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
             }
             body.dark-mode #menu-filtro-almox .filtro-lista label:hover {
                 background-color: #1e293b !important;
-            }
-            body.dark-mode #sidebar-panel .sidebar-item .item-info {
-                color: #e2e8f0 !important;
-            }
-
-            /* Card de Configuração de Aparência */
-            body.dark-mode .cnx-tema-card {
-                background-color: #1e293b !important;
-                border-color: #334155 !important;
-            }
-            body.dark-mode .cnx-tema-btn {
-                background-color: #0f172a !important;
-                border-color: #334155 !important;
-                color: #cbd5e1 !important;
-            }
-            body.dark-mode .cnx-tema-btn.active {
-                background-color: rgba(242, 101, 34, 0.16) !important;
-                border-color: var(--cnx-orange) !important;
-                color: #ffffff !important;
             }
 
             /* Painel de Pendências / Notificações (Tela Inicial) */
@@ -4564,16 +4628,58 @@ window.confirmarESalvarModal = async function(modalEl, {
     const conf = await window.appConfirm(titulo, mensagem, tipo, textoConfirmar, textoCancelar);
     if (!conf) return false;
 
+    const popupEl = document.getElementById('global-popup');
+    const zPopup = popupEl ? (parseInt(window.getComputedStyle(popupEl).zIndex, 10) || 10000) : 10000;
+
+    // Mantém o fundo protegido com loader entre o fechamento do formulário e a exibição do alerta
+    document.getElementById('cnx-saving-shield')?.remove();
+    const shield = document.createElement('div');
+    shield.id = 'cnx-saving-shield';
+    shield.style.cssText = `
+        position: fixed;
+        inset: 0;
+        z-index: ${zPopup - 1};
+        background: rgba(15, 23, 42, 0.55);
+        backdrop-filter: blur(3px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        opacity: 1;
+        transition: opacity 0.18s ease;
+    `;
+    const loaderHtml = typeof window.getCnxLoader === 'function' ? window.getCnxLoader('lg') : '';
+    shield.innerHTML = `
+        <div id="cnx-saving-shield-box" style="display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 1.1rem 1.6rem; border-radius: 12px; background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(255, 255, 255, 0.12); color: #f8fafc; box-shadow: 0 15px 30px rgba(0, 0, 0, 0.35);">
+            ${loaderHtml}
+            <span style="font-size: 0.8rem; font-weight: 700; letter-spacing: 0.3px;">Salvando alterações...</span>
+        </div>
+    `;
+    document.body.appendChild(shield);
+
     const displayAnterior = modalEl ? (modalEl.style.display || 'flex') : null;
     if (modalEl) modalEl.style.display = 'none';
 
+    let salvou = false;
     try {
         await onSalvar();
+        salvou = true;
         return true;
     } catch (err) {
         if (modalEl && displayAnterior) modalEl.style.display = displayAnterior;
         console.error('Erro ao salvar registro:', err);
         window.appAlert('Erro de Gravação', err?.message || 'Não foi possível salvar os dados.', 'error', 4000);
         return false;
+    } finally {
+        if (!salvou) {
+            shield.remove();
+        } else {
+            const box = document.getElementById('cnx-saving-shield-box');
+            if (box) box.style.display = 'none';
+            setTimeout(() => {
+                shield.style.opacity = '0';
+                setTimeout(() => shield.remove(), 190);
+            }, 160);
+        }
     }
 };
