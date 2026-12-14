@@ -36,7 +36,7 @@
     <div id="cfg-tabs-wrapper" style="flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px;">
 
         <!-- ABA 1: MINHA CONTA -->
-        <div class="cfg-tab-content" id="cfg-tab-conta" style="display: block;">
+        <div class="cfg-tab-content" id="cfg-tab-conta" style="display: block; padding: 0 1.25rem 1.25rem 1.25rem; box-sizing: border-box;">
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem;">
                 <!-- Avatar -->
                 <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.5rem;">
@@ -51,23 +51,30 @@
                             <strong id="cfg-conta-nome" style="color: var(--cnx-blue); font-size: 0.9rem;">-</strong>
                             <span id="cfg-conta-email" style="color: #64748b; font-size: 0.78rem;">-</span>
                             <input type="file" id="cfg-input-avatar" accept="image/*" style="display: none;">
-                            <button id="btn-cfg-upload-avatar" style="margin-top: 4px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.45rem 0.9rem; border-radius: 6px; font-weight: 700; font-size: 0.75rem; color: var(--cnx-blue); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; width: fit-content;">
+                            <button type="button" id="btn-cfg-upload-avatar" style="margin-top: 4px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 0.45rem 0.9rem; border-radius: 6px; font-weight: 700; font-size: 0.75rem; color: var(--cnx-blue); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; width: fit-content;">
                                 <i data-lucide="upload" style="width: 14px; color: var(--cnx-orange);"></i> Alterar Foto
                             </button>
+                            <span id="cfg-avatar-pendente-lbl" style="display: none; font-size: 0.68rem; font-weight: 700; color: var(--cnx-orange);"></span>
                         </div>
                     </div>
                 </div>
 
                 <!-- Alterar Senha -->
                 <div style="background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.5rem;">
-                    <h3 style="margin: 0 0 1rem 0; font-size: 0.85rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: flex; align-items: center; gap: 8px;">
-                        <i data-lucide="key-round" style="color: var(--cnx-orange); width: 18px;"></i> Alterar Senha de Acesso
-                    </h3>
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 1rem;">
+                        <h3 style="margin: 0; font-size: 0.85rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: flex; align-items: center; gap: 8px;">
+                            <i data-lucide="key-round" style="color: var(--cnx-orange); width: 18px;"></i> Alterar Senha de Acesso
+                        </h3>
+                        <button type="button" id="btn-cfg-habilitar-senha" style="background: #f8fafc; border: 1px solid #cbd5e1; color: var(--cnx-blue); padding: 0.32rem 0.7rem; border-radius: 6px; font-size: 0.72rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
+                            <i data-lucide="edit-3" style="width: 13px; color: var(--cnx-orange);"></i>
+                            <span>Alterar Senha</span>
+                        </button>
+                    </div>
                     <div style="display: flex; flex-direction: column; gap: 0.75rem;">
                         <div>
                             <label style="font-size: 0.7rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: block; margin-bottom: 4px;">Nova Senha</label>
                             <div style="position: relative; display: flex; align-items: center;">
-                                <input type="password" id="cfg-nova-senha" class="input-standard" placeholder="Mínimo 6 caracteres" style="width: 100%; padding: 0.6rem 2.4rem 0.6rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+                                <input type="password" id="cfg-nova-senha" autocomplete="new-password" disabled class="input-standard" placeholder="Clique em Alterar Senha" style="width: 100%; padding: 0.6rem 2.4rem 0.6rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 4px; opacity: 0.65; cursor: not-allowed;">
                                 <button type="button" class="btn-toggle-senha" data-target="cfg-nova-senha" title="Mostrar/Ocultar senha" tabindex="-1" style="position: absolute; right: 8px; background: none; border: none; color: #94a3b8; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 4px;">
                                     <i data-lucide="eye-off" style="width: 16px; height: 16px;"></i>
                                 </button>
@@ -76,15 +83,13 @@
                         <div>
                             <label style="font-size: 0.7rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: block; margin-bottom: 4px;">Confirmar Nova Senha</label>
                             <div style="position: relative; display: flex; align-items: center;">
-                                <input type="password" id="cfg-confirma-senha" class="input-standard" placeholder="Repita a nova senha" style="width: 100%; padding: 0.6rem 2.4rem 0.6rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+                                <input type="password" id="cfg-confirma-senha" autocomplete="new-password" disabled class="input-standard" placeholder="Repita a nova senha" style="width: 100%; padding: 0.6rem 4.2rem 0.6rem 0.6rem; border: 1px solid #cbd5e1; border-radius: 4px; opacity: 0.65; cursor: not-allowed;">
+                                <span id="cfg-status-match-senha" style="display: none; position: absolute; right: 34px; align-items: center; justify-content: center; cursor: help;"></span>
                                 <button type="button" class="btn-toggle-senha" data-target="cfg-confirma-senha" title="Mostrar/Ocultar senha" tabindex="-1" style="position: absolute; right: 8px; background: none; border: none; color: #94a3b8; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 4px;">
                                     <i data-lucide="eye-off" style="width: 16px; height: 16px;"></i>
                                 </button>
                             </div>
                         </div>
-                        <button id="btn-cfg-salvar-senha" style="align-self: flex-end; background: var(--cnx-blue); color: white; border: none; padding: 0.55rem 1.25rem; border-radius: 6px; font-weight: 700; font-size: 0.8rem; cursor: pointer; display: flex; align-items: center; gap: 6px;">
-                            <i data-lucide="save" style="width: 15px; color: var(--cnx-orange);"></i> Atualizar Senha
-                        </button>
                     </div>
                 </div>
 
@@ -96,16 +101,45 @@
                     <p style="margin: 0 0 1rem 0; font-size: 0.74rem; color: #64748b; line-height: 1.4;">
                         Define após quantos minutos sem interação o aviso de logout (60s) será exibido. Deixe em branco para usar o padrão da aplicação (<strong id="cfg-lbl-sessao-padrao">15 min</strong>).
                     </p>
-                    <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-                        <div>
-                            <label style="font-size: 0.7rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: block; margin-bottom: 4px;">Tempo de Inatividade (minutos)</label>
-                            <input type="number" id="cfg-conta-tempo-sessao" min="1" max="480" placeholder="Padrão" class="input-standard" style="width: 150px; padding: 0.55rem; border: 1px solid #cbd5e1; border-radius: 4px; font-weight: 700;">
+                    <div>
+                        <label style="font-size: 0.7rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: block; margin-bottom: 4px;">Tempo de Inatividade (minutos)</label>
+                        <input type="number" id="cfg-conta-tempo-sessao" min="1" max="480" placeholder="Padrão" class="input-standard" style="width: 150px; padding: 0.55rem; border: 1px solid #cbd5e1; border-radius: 4px; font-weight: 700;">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Aparência do Sistema -->
+            <div class="cnx-tema-card" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1.1rem 1.25rem; margin-top: 1rem;">
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                    <div>
+                        <div style="font-size: 0.78rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: flex; align-items: center; gap: 6px;">
+                            <i data-lucide="palette" style="width: 16px; height: 16px; color: var(--cnx-orange);"></i>
+                            <span>Aparência do Sistema</span>
                         </div>
-                        <button id="btn-cfg-salvar-sessao-conta" style="background: var(--cnx-blue); color: white; border: none; padding: 0.55rem 1.25rem; border-radius: 6px; font-weight: 700; font-size: 0.8rem; cursor: pointer; display: flex; align-items: center; gap: 6px;">
-                            <i data-lucide="save" style="width: 15px; color: var(--cnx-orange);"></i> Salvar Tempo
+                        <div style="font-size: 0.74rem; color: #64748b; margin-top: 3px;">
+                            Escolha o tema visual da sua conta. A preferência é salva individualmente no seu usuário.
+                        </div>
+                    </div>
+
+                    <div style="display: flex; gap: 8px;">
+                        <button type="button" class="cnx-tema-btn" data-tema="light" style="background: white; border: 1.5px solid #cbd5e1; color: #334155; padding: 0.5rem 0.95rem; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;">
+                            <i data-lucide="sun" style="width: 15px; height: 15px; color: #f59e0b;"></i>
+                            <span>Claro</span>
+                        </button>
+                        <button type="button" class="cnx-tema-btn" data-tema="dark" style="background: white; border: 1.5px solid #cbd5e1; color: #334155; padding: 0.5rem 0.95rem; border-radius: 6px; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;">
+                            <i data-lucide="moon" style="width: 15px; height: 15px; color: #6366f1;"></i>
+                            <span>Escuro</span>
                         </button>
                     </div>
                 </div>
+            </div>
+
+            <!-- Botão Único de Salvamento da Aba Minha Conta -->
+            <div style="display: flex; justify-content: flex-end; margin-top: 1.25rem;">
+                <button type="button" id="btn-cfg-salvar-conta" class="btn-save" style="background: var(--cnx-blue); color: white; border: none; padding: 0.65rem 1.5rem; border-radius: 6px; font-weight: 700; font-size: 0.82rem; cursor: pointer; display: flex; align-items: center; gap: 8px;">
+                    <i data-lucide="save" style="width: 16px; color: var(--cnx-orange);"></i>
+                    <span>Salvar Alterações</span>
+                </button>
             </div>
         </div>
 

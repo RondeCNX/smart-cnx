@@ -32,7 +32,7 @@
         <!-- CABEÇALHO SUPERIOR -->
         <header class="top-header">
             <div class="header-container">
-                <div class="logo-area">
+                <div class="logo-area" onclick="minimizarTodasJanelas()" title="Minimizar todas as telas e voltar ao início" style="cursor: pointer;">
                     <img src="../assets/imagens/Logo.png" alt="Logo CNX">
                     <span class="logo-text">CNX</span>
                     <span class="logo-subtext">Telecom</span>
@@ -54,9 +54,7 @@
                         </button>
                         <div class="dropdown-menu wide" id="menu-movimentacoes">
                             <a href="#" onclick="navegarPara('requisicoes'); return false;"><i data-lucide="truck"></i> Requisição e Envio de Materiais</a>
-                            <div class="divider"></div>
                             <a href="#" onclick="navegarPara('emprestimos'); return false;"><i data-lucide="wrench"></i> Empréstimo de Equipamentos</a>
-                            <div class="divider"></div>
                             <a href="#" onclick="navegarPara('coleta_mac'); return false;"><i data-lucide="cpu"></i> Coleta de MAC</a>
                             <a href="#" onclick="navegarPara('ajuste_estoque'); return false;"><i data-lucide="layers"></i> Ajuste de Estoque</a>
                         </div>
@@ -67,9 +65,7 @@
                         </button>
                         <div class="dropdown-menu wide" id="menu-relatorios">
                             <a href="#" onclick="navegarPara('rel_requisicoes'); return false;"><i data-lucide="file-spreadsheet"></i> Relatório de Requisições</a>
-                            <div class="divider"></div>
                             <a href="#" onclick="navegarPara('rel_emprestimos'); return false;"><i data-lucide="clipboard-list"></i> Relatório de Empréstimos</a>
-                            <div class="divider"></div>
                             <a href="#" onclick="navegarPara('rel_ajustes_mac'); return false;"><i data-lucide="cpu"></i> Relatório de Ajustes de MAC</a>
                         </div>
                     </div>                    
@@ -99,7 +95,7 @@
         <!-- RODAPÉ -->
         <footer class="bottom-footer">
             <div class="footer-container">
-                <div class="user-profile-bar">
+                <div class="user-profile-bar" onclick="abrirMinhaConta()" title="Ir para Minha Conta (Configurações)" style="cursor: pointer;">
                     <div class="avatar-mini" id="layout-avatar">
                         <i data-lucide="user"></i>
                     </div>

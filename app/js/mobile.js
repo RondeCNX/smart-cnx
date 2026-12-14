@@ -100,6 +100,146 @@
     let reqFormItens = [];
     let reqFormItensOriginais = [];
 
+    // ================= RETORNO TÁTIL E SONORO GLOBAL =================
+    let feedbackTatilAtivo = localStorage.getItem('cnx_mobile_haptic') !== '0';
+    let feedbackSonoroAtivo = localStorage.getItem('cnx_mobile_sound') !== '0';
+
+    const HAPTIC_PADROES = {
+        toque: 10,
+        sucesso: [15, 40, 20],
+        alerta: [35, 45, 35]
+    };
+
+    let audioCtx = null;
+    function desbloquearAudio() {
+        try {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            if (!audioCtx) audioCtx = new AudioContextClass();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const buffer = audioCtx.createBuffer(1, 1, 22050);
+            const source = audioCtx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(audioCtx.destination);
+            source.start(0);
+        } catch {}
+    }
+    document.addEventListener('touchstart', desbloquearAudio, { once: true, passive: true });
+    document.addEventListener('click', desbloquearAudio, { once: true });
+
+    function tocarSomInterface(tipo = 'toque') {
+        if (!feedbackSonoroAtivo) return;
+        try {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            if (!audioCtx) audioCtx = new AudioContextClass();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            const agora = audioCtx.currentTime;
+
+            const tocarPulso = (freqIni, freqFim, inicio, duracao, onda = 'sine', vol = 0.08) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = onda;
+                osc.frequency.setValueAtTime(freqIni, inicio);
+                if (freqFim && freqFim !== freqIni) {
+                    osc.frequency.exponentialRampToValueAtTime(freqFim, inicio + duracao);
+                }
+
+                gain.gain.setValueAtTime(0.001, inicio);
+                gain.gain.exponentialRampToValueAtTime(vol, inicio + 0.008);
+                gain.gain.exponentialRampToValueAtTime(0.001, inicio + duracao);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(inicio);
+                osc.stop(inicio + duracao + 0.015);
+            };
+
+            if (tipo === 'sucesso') {
+                tocarPulso(780, 780, agora, 0.08, 'triangle', 0.13);
+                tocarPulso(1040, 1040, agora + 0.09, 0.12, 'triangle', 0.14);
+            } else if (tipo === 'alerta') {
+                tocarPulso(360, 320, agora, 0.09, 'triangle', 0.14);
+                tocarPulso(280, 240, agora + 0.1, 0.12, 'triangle', 0.14);
+            } else {
+                tocarPulso(620, 480, agora, 0.028, 'sine', 0.07);
+            }
+        } catch {}
+    }
+
+    function vibrarTatil(tipo = 'toque') {
+        if (!feedbackTatilAtivo) return;
+        if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+        const padrao = HAPTIC_PADROES[tipo] ?? HAPTIC_PADROES.toque;
+        try {
+            navigator.vibrate(padrao);
+        } catch {}
+    }
+
+    function feedbackInteracao(tipo = 'toque') {
+        vibrarTatil(tipo);
+        tocarSomInterface(tipo);
+    }
+
+    // Disparo automático ao tocar em elementos interativos
+    document.addEventListener('click', (e) => {
+        const alvo = e.target.closest(
+            'button:not(:disabled), .m-picker-btn, .m-tab-btn, [data-req-tab], #seletor-tbody tr[data-id], .m-menu-item, .m-footer-user'
+        );
+        if (!alvo) return;
+        feedbackInteracao('toque');
+    }, { passive: true });
+
+    function injetarCardFeedbackContaMobile() {
+        if (document.getElementById('m-card-feedback')) return;
+        const viewConta = document.getElementById('view-conta');
+        const btnLogout = document.getElementById('btn-m-logout');
+        if (!viewConta) return;
+
+        const card = document.createElement('div');
+        card.id = 'm-card-feedback';
+        card.className = 'm-card';
+        card.style.marginBottom = '12px';
+        card.innerHTML = `
+            <div style="font-size: 0.78rem; font-weight: 800; color: var(--cnx-blue); text-transform: uppercase; display: flex; align-items: center; gap: 6px; margin-bottom: 10px;">
+                <i data-lucide="vibrate" style="width: 16px; height: 16px; color: var(--cnx-orange);"></i>
+                <span>Retorno Tátil e Sonoro</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <label style="display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.82rem; font-weight: 600; color: #334155; cursor: pointer;">
+                    <span>Vibração ao tocar (Tátil)</span>
+                    <input type="checkbox" id="m-chk-haptic" ${feedbackTatilAtivo ? 'checked' : ''} style="width: 18px; height: 18px; accent-color: var(--cnx-orange); cursor: pointer;">
+                </label>
+                <label style="display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.82rem; font-weight: 600; color: #334155; cursor: pointer;">
+                    <span>Som de clique nos botões</span>
+                    <input type="checkbox" id="m-chk-sound" ${feedbackSonoroAtivo ? 'checked' : ''} style="width: 18px; height: 18px; accent-color: var(--cnx-orange); cursor: pointer;">
+                </label>
+            </div>
+        `;
+
+        if (btnLogout && btnLogout.parentNode) {
+            btnLogout.parentNode.insertBefore(card, btnLogout);
+        } else {
+            viewConta.appendChild(card);
+        }
+
+        card.querySelector('#m-chk-haptic')?.addEventListener('change', (e) => {
+            feedbackTatilAtivo = e.target.checked;
+            localStorage.setItem('cnx_mobile_haptic', feedbackTatilAtivo ? '1' : '0');
+            if (feedbackTatilAtivo) vibrarTatil('toque');
+        });
+
+        card.querySelector('#m-chk-sound')?.addEventListener('change', (e) => {
+            feedbackSonoroAtivo = e.target.checked;
+            localStorage.setItem('cnx_mobile_sound', feedbackSonoroAtivo ? '1' : '0');
+            if (feedbackSonoroAtivo) tocarSomInterface('toque');
+        });
+
+        if (window.lucide) lucide.createIcons();
+    }
+
     function temPermissaoMobile(chave) {
         if (isAdmin) return true;
         return Boolean(permissoesMobile?.[chave]);
@@ -132,6 +272,13 @@
 
     // ================= POP-UPS PERSONALIZADOS =================
     function mAlert(titulo, msg) {
+        const tLower = String(titulo || '').toLowerCase();
+        if (tLower.includes('sucesso') || tLower.includes('concluído')) {
+            feedbackInteracao('sucesso');
+        } else if (tLower.includes('erro') || tLower.includes('atenção') || tLower.includes('negado') || tLower.includes('duplicad')) {
+            feedbackInteracao('alerta');
+        }
+
         return new Promise((resolve) => {
             popupAberto = true;
             const modal = document.getElementById('m-popup');
@@ -185,24 +332,6 @@
             el.classList.remove('show');
         }, duracao);
     }
-
-    let audioCtx = null;
-    function desbloquearAudio() {
-        try {
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextClass) return;
-            if (!audioCtx) audioCtx = new AudioContextClass();
-            if (audioCtx.state === 'suspended') audioCtx.resume();
-
-            const buffer = audioCtx.createBuffer(1, 1, 22050);
-            const source = audioCtx.createBufferSource();
-            source.buffer = buffer;
-            source.connect(audioCtx.destination);
-            source.start(0);
-        } catch {}
-    }
-    document.addEventListener('touchstart', desbloquearAudio, { once: true, passive: true });
-    document.addEventListener('click', desbloquearAudio, { once: true });
 
     function tocarBipConfirmacao(tipo = 'mac') {
         try {
@@ -504,15 +633,34 @@
     }
 
     // ================= CONTROLE DE MODAIS E BOTÃO VOLTAR (HISTORY API) =================
-    window.history.replaceState({ app: 'smart-cnx', view: 'home' }, '');
-    window.history.pushState({ app: 'smart-cnx', view: 'home', guard: true }, '');
+    let guardaHistoricoArmada = false;
+
+    function armarGuardaHistorico() {
+        if (!window.history.state || !window.history.state.guard) {
+            window.history.pushState({ app: 'smart-cnx', view: viewAtual, guard: true, ts: Date.now() }, '');
+        }
+        guardaHistoricoArmada = true;
+    }
+
+    window.history.replaceState({ app: 'smart-cnx', view: 'home', base: true }, '');
+    armarGuardaHistorico();
+
+    // Rearma a guarda após o primeiro gesto real do usuário (evita o bloqueio do Android/Chrome)
+    const ativarGuardaPorGesto = () => {
+        if (!window.history.state?.guard) {
+            armarGuardaHistorico();
+        }
+    };
+    document.addEventListener('pointerdown', ativarGuardaPorGesto, { passive: true });
+    document.addEventListener('touchstart', ativarGuardaPorGesto, { passive: true });
+    document.addEventListener('click', ativarGuardaPorGesto, { passive: true });
 
     function abrirModal(id) {
         const el = document.getElementById(id);
         if (!el) return;
         el.classList.add('show');
         if (!pilhaModais.includes(id)) pilhaModais.push(id);
-        window.history.pushState({ app: 'smart-cnx', modal: id }, '');
+        window.history.pushState({ app: 'smart-cnx', modal: id, guard: true, ts: Date.now() }, '');
         if (window.lucide) lucide.createIcons();
     }
 
@@ -622,7 +770,7 @@
         atualizarRodapePorView(novaView);
 
         if (registrarHistorico && novaView !== 'home') {
-            window.history.pushState({ app: 'smart-cnx', view: novaView }, '');
+            window.history.pushState({ app: 'smart-cnx', view: novaView, guard: true, ts: Date.now() }, '');
         }
 
         if (novaView === 'coleta' && almoxarifadosPermitidos.length === 1) {
@@ -640,17 +788,18 @@
     }
 
     async function acionarVoltar(origemPopstate = false) {
-        if (popupAberto || voltarEmAndamento) {
-            if (origemPopstate) window.history.pushState({ app: 'smart-cnx', view: viewAtual, guard: true }, '');
-            return;
+        // Garante imediatamente uma entrada de guarda no histórico antes de qualquer await
+        if (origemPopstate) {
+            window.history.pushState({ app: 'smart-cnx', view: viewAtual, guard: true, ts: Date.now() }, '');
         }
+
+        if (popupAberto || voltarEmAndamento) return;
 
         voltarEmAndamento = true;
         try {
             if (pilhaModais.length > 0) {
                 const topo = pilhaModais[pilhaModais.length - 1];
-                const fechou = await tentarFecharModal(topo);
-                if (!fechou) window.history.pushState({ app: 'smart-cnx', modal: topo }, '');
+                await tentarFecharModal(topo);
                 return;
             }
 
@@ -666,14 +815,10 @@
                             ? `Existem <strong>${loteMac.length} equipamento(s)</strong> no lote atual. Deseja pausar a câmera e voltar para a seleção de modelo?`
                             : 'Existe um código em andamento nesta leitura. Deseja voltar para a seleção de modelo?';
                         const conf = await mConfirm('Sair da Câmera', msg, 'Voltar');
-                        if (!conf) {
-                            window.history.pushState({ app: 'smart-cnx', view: 'coleta' }, '');
-                            return;
-                        }
+                        if (!conf) return;
                     }
                     macTemp = '';
                     mostrarPassoModelo();
-                    window.history.pushState({ app: 'smart-cnx', view: 'coleta' }, '');
                     return;
                 }
 
@@ -685,10 +830,7 @@
                             : 'Deseja voltar para a seleção de almoxarifado?',
                         'Voltar'
                     );
-                    if (!conf) {
-                        window.history.pushState({ app: 'smart-cnx', view: 'coleta' }, '');
-                        return;
-                    }
+                    if (!conf) return;
                     await pararScanner();
                     loteMac = [];
                     renderizarLote();
@@ -697,7 +839,6 @@
                     setPickerValue('col-produto', 'lbl-pick-col-prod', '', '', 'Toque para buscar produto...');
                     stepAtiva.style.display = 'none';
                     stepSetup.style.display = 'block';
-                    window.history.pushState({ app: 'smart-cnx', view: 'coleta' }, '');
                     return;
                 }
 
@@ -707,31 +848,19 @@
                         'Existem dados preenchidos nesta coleta. Deseja sair e descartá-los?',
                         'Sair'
                     );
-                    if (!conf) {
-                        window.history.pushState({ app: 'smart-cnx', view: 'coleta' }, '');
-                        return;
-                    }
+                    if (!conf) return;
                 }
                 await limparEstadoColeta();
                 viewAtual = 'home';
                 document.querySelectorAll('.m-view').forEach(v => v.classList.toggle('active', v.id === 'view-home'));
                 atualizarRodapePorView('home');
-                window.history.pushState({ app: 'smart-cnx', view: 'home', guard: true }, '');
                 return;
             }
 
             if (viewAtual !== 'home') {
-                const saiu = await navegarParaView('home', false);
-                if (!saiu) {
-                    window.history.pushState({ app: 'smart-cnx', view: viewAtual }, '');
-                    return;
-                }
-                window.history.pushState({ app: 'smart-cnx', view: 'home', guard: true }, '');
+                await navegarParaView('home', false);
                 return;
             }
-
-            // Na tela inicial (home): trava o histórico antes de abrir a confirmação
-            window.history.pushState({ app: 'smart-cnx', view: 'home', guard: true }, '');
 
             const confirmarSaida = await mConfirm(
                 'Sair do Aplicativo',
@@ -997,6 +1126,7 @@
                 return;
             }
 
+            injetarCardFeedbackContaMobile();
             preencherPerfil();
             carregarVersao();
             aplicarPermissoesInterfaceMobile();
@@ -1239,7 +1369,7 @@
         if (!codigo) return;
 
         bloqueioLeitura = true;
-        if (navigator.vibrate) navigator.vibrate(80);
+        if (feedbackTatilAtivo && navigator.vibrate) navigator.vibrate(80);
 
         if (etapaScan === 'MAC') {
             if (loteMac.some(i => i.mac === codigo)) {

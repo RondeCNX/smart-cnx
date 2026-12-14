@@ -72,6 +72,12 @@
     let isAdmin = false;
     let isGestor = false;
 
+    // Estado da Aba Minha Conta (para validar alterações antes de salvar)
+    let contaEstadoOriginal = { tempoSessao: '', tema: 'light' };
+    let contaTemaSelecionado = 'light';
+    let contaAvatarArquivoPendente = null;
+    let senhaLiberadaParaEdicao = false;
+
     let cargosCache = [];
     let cargoSelecionadoId = null;
     let historicoBackups = { completo: null, tabelas: {} };
@@ -170,7 +176,7 @@
 
             const { data: user } = await window.db
                 .from('usuarios')
-                .select('nome_completo, email, avatar_url, tempo_sessao_minutos, cargos(nome)')
+                .select('nome_completo, email, avatar_url, tempo_sessao_minutos, tema, cargos(nome)')
                 .eq('id', usuarioLogadoId)
                 .single();
 
@@ -203,11 +209,9 @@
 
             if (!pode('cfg_conta', 'edit')) {
                 const btnAv = moduloContent.querySelector('#btn-cfg-upload-avatar');
-                const btnSn = moduloContent.querySelector('#btn-cfg-salvar-senha');
-                const btnTs = moduloContent.querySelector('#btn-cfg-salvar-sessao-conta');
+                const btnSalvarConta = moduloContent.querySelector('#btn-cfg-salvar-conta');
                 if (btnAv) btnAv.style.display = 'none';
-                if (btnSn) btnSn.style.display = 'none';
-                if (btnTs) btnTs.style.display = 'none';
+                if (btnSalvarConta) btnSalvarConta.style.display = 'none';
             }
             if (!pode('cfg_regras', 'edit')) {
                 const btnRg = moduloContent.querySelector('#btn-cfg-salvar-regras');
@@ -236,21 +240,62 @@
             moduloContent.querySelector('#cfg-conta-nome').innerText = user?.nome_completo || '-';
             moduloContent.querySelector('#cfg-conta-email').innerText = user?.email || session.user.email || '-';
             if (user?.avatar_url) {
-                moduloContent.querySelector('#cfg-avatar-preview').innerHTML = `<img src="${user.avatar_url}" style="width:100%; height:100%; object-fit:cover;">`;
+                moduloContent.querySelector('#cfg-avatar-preview').innerHTML = `<img src="${user.avatar_url}" data-url-salva="${user.avatar_url}" style="width:100%; height:100%; object-fit:cover;">`;
             }
 
+            const tempoInicial = user?.tempo_sessao_minutos ? String(user.tempo_sessao_minutos) : '';
+            const temaInicial = user?.tema === 'dark' ? 'dark' : (window.temaAtualSistema || 'light');
+
             const inTempoConta = moduloContent.querySelector('#cfg-conta-tempo-sessao');
-            if (inTempoConta) {
-                inTempoConta.value = user?.tempo_sessao_minutos ? String(user.tempo_sessao_minutos) : '';
-            }
+            if (inTempoConta) inTempoConta.value = tempoInicial;
+
+            contaEstadoOriginal = { tempoSessao: tempoInicial, tema: temaInicial };
+            contaTemaSelecionado = temaInicial;
+            contaAvatarArquivoPendente = null;
 
             moduloContent.querySelector('#cfg-sobre-link').value = `${window.location.origin}/`;
 
+            initSeletorTemaConfiguracoes();
+
             await carregarConfiguracoesSistema();
             carregarVersaoApp();
+            sincronizarSnapshotsConfiguracoes();
         } catch (err) {
             console.error('Erro ao inicializar Configurações:', err);
         }
+    }
+
+    function initSeletorTemaConfiguracoes() {
+        const botoesTema = moduloContent.querySelectorAll('.cnx-tema-btn');
+        if (!botoesTema.length) return;
+
+        const atualizarEstadoVisual = (temaAtivo) => {
+            botoesTema.forEach(btn => {
+                const ativo = btn.dataset.tema === temaAtivo;
+                btn.classList.toggle('active', ativo);
+                if (ativo) {
+                    btn.style.borderColor = 'var(--cnx-orange)';
+                    btn.style.background = '#fff7ed';
+                    btn.style.color = 'var(--cnx-blue)';
+                } else {
+                    btn.style.borderColor = '#cbd5e1';
+                    btn.style.background = 'white';
+                    btn.style.color = '#334155';
+                }
+            });
+        };
+
+        atualizarEstadoVisual(contaTemaSelecionado);
+
+        botoesTema.forEach(btn => {
+            btn.addEventListener('click', () => {
+                contaTemaSelecionado = btn.dataset.tema === 'dark' ? 'dark' : 'light';
+                atualizarEstadoVisual(contaTemaSelecionado);
+                window.aplicarTemaSistema?.(contaTemaSelecionado);
+            });
+        });
+
+        if (window.lucide) lucide.createIcons();
     }
 
     // ================= ABA 1: MINHA CONTA =================
@@ -382,98 +427,201 @@
         });
     });
 
-    btnUploadAvatar.addEventListener('click', () => inAvatarFile.click());
-    inAvatarFile.addEventListener('change', async (e) => {
+    btnUploadAvatar?.addEventListener('click', () => inAvatarFile?.click());
+    inAvatarFile?.addEventListener('change', (e) => {
         const file = e.target.files[0];
         if (!file) return;
 
-        btnUploadAvatar.disabled = true;
-        btnUploadAvatar.innerText = 'Enviando...';
-        try {
-            const filename = `avatar_${usuarioLogadoId}_${Date.now()}.${file.name.split('.').pop()}`;
-            const { error: upErr } = await window.db.storage.from('avatar_usuario').upload(filename, file);
-            if (upErr) throw upErr;
+        contaAvatarArquivoPendente = file;
+        const previewUrl = URL.createObjectURL(file);
+        moduloContent.querySelector('#cfg-avatar-preview').innerHTML = `<img src="${previewUrl}" style="width:100%; height:100%; object-fit:cover;">`;
 
-            const publicUrl = window.db.storage.from('avatar_usuario').getPublicUrl(filename).data.publicUrl;
-            const { error: dbErr } = await window.db.from('usuarios').update({ avatar_url: publicUrl }).eq('id', usuarioLogadoId);
-            if (dbErr) throw dbErr;
-
-            moduloContent.querySelector('#cfg-avatar-preview').innerHTML = `<img src="${publicUrl}" style="width:100%; height:100%; object-fit:cover;">`;
-            const footerAvatar = document.getElementById('layout-avatar');
-            if (footerAvatar) footerAvatar.innerHTML = `<img src="${publicUrl}" alt="Avatar">`;
-
-            window.appAlert('Sucesso', 'Foto de perfil atualizada!', 'success');
-        } catch (err) {
-            console.error(err);
-            window.appAlert('Erro', 'Não foi possível atualizar o avatar.', 'error');
-        } finally {
-            btnUploadAvatar.disabled = false;
-            btnUploadAvatar.innerHTML = `<i data-lucide="upload" style="width: 14px; color: var(--cnx-orange);"></i> Alterar Foto`;
-            lucide.createIcons();
-            e.target.value = '';
+        const lblPendente = moduloContent.querySelector('#cfg-avatar-pendente-lbl');
+        if (lblPendente) {
+            lblPendente.innerText = `Nova foto selecionada: ${file.name}`;
+            lblPendente.style.display = 'block';
         }
     });
 
-    moduloContent.querySelector('#btn-cfg-salvar-senha').addEventListener('click', async () => {
-        const s1 = moduloContent.querySelector('#cfg-nova-senha').value;
-        const s2 = moduloContent.querySelector('#cfg-confirma-senha').value;
+    function atualizarIndicadorMatchSenha() {
+        const elMatch = moduloContent.querySelector('#cfg-status-match-senha');
+        const s1 = moduloContent.querySelector('#cfg-nova-senha')?.value || '';
+        const s2 = moduloContent.querySelector('#cfg-confirma-senha')?.value || '';
+        if (!elMatch) return;
 
-        if (!s1 || s1.length < 6) {
-            window.appAlert('Atenção', 'A nova senha deve ter pelo menos 6 caracteres.', 'warning');
-            return;
-        }
-        if (s1 !== s2) {
-            window.appAlert('Atenção', 'As senhas digitadas não coincidem.', 'warning');
-            return;
-        }
-
-        const conf = await window.appConfirm('Alterar Senha', 'Deseja confirmar a alteração da sua senha de acesso?', 'info');
-        if (!conf) return;
-
-        const { error } = await window.db.auth.updateUser({ password: s1 });
-        if (error) {
-            window.appAlert('Erro', 'Falha ao atualizar senha: ' + error.message, 'error');
+        if (!s1 && !s2) {
+            elMatch.style.display = 'none';
+            elMatch.innerHTML = '';
             return;
         }
 
-        moduloContent.querySelector('#cfg-nova-senha').value = '';
-        moduloContent.querySelector('#cfg-confirma-senha').value = '';
-        window.appAlert('Sucesso', 'Senha atualizada com sucesso!', 'success');
+        const coincidem = s1 === s2;
+        elMatch.style.display = 'inline-flex';
+        elMatch.setAttribute('title', coincidem ? 'As senhas coincidem' : 'As senhas não coincidem');
+        elMatch.innerHTML = coincidem
+            ? `<i data-lucide="check" style="width: 16px; height: 16px; color: #16a34a;"></i>`
+            : `<i data-lucide="x" style="width: 16px; height: 16px; color: #ef4444;"></i>`;
+        if (window.lucide) lucide.createIcons();
+    }
+
+    function resetarEstadoSenhaConta() {
+        senhaLiberadaParaEdicao = false;
+        const inS1 = moduloContent.querySelector('#cfg-nova-senha');
+        const inS2 = moduloContent.querySelector('#cfg-confirma-senha');
+        const btnHab = moduloContent.querySelector('#btn-cfg-habilitar-senha');
+
+        [inS1, inS2].forEach(inp => {
+            if (!inp) return;
+            inp.value = '';
+            inp.disabled = true;
+            inp.style.opacity = '0.65';
+            inp.style.cursor = 'not-allowed';
+        });
+        if (inS1) inS1.placeholder = 'Clique em Alterar Senha';
+        if (btnHab) btnHab.style.borderColor = '#cbd5e1';
+        atualizarIndicadorMatchSenha();
+    }
+
+    moduloContent.querySelector('#btn-cfg-habilitar-senha')?.addEventListener('click', () => {
+        senhaLiberadaParaEdicao = true;
+        const inS1 = moduloContent.querySelector('#cfg-nova-senha');
+        const inS2 = moduloContent.querySelector('#cfg-confirma-senha');
+        const btnHab = moduloContent.querySelector('#btn-cfg-habilitar-senha');
+
+        [inS1, inS2].forEach(inp => {
+            if (!inp) return;
+            inp.value = '';
+            inp.disabled = false;
+            inp.style.opacity = '1';
+            inp.style.cursor = 'text';
+        });
+        if (inS1) {
+            inS1.placeholder = 'Mínimo 6 caracteres';
+            inS1.focus();
+        }
+        if (btnHab) btnHab.style.borderColor = 'var(--cnx-orange)';
+        atualizarIndicadorMatchSenha();
     });
 
-    moduloContent.querySelector('#btn-cfg-salvar-sessao-conta')?.addEventListener('click', async () => {
-        const raw = moduloContent.querySelector('#cfg-conta-tempo-sessao')?.value.trim();
-        let minutos = null;
+    moduloContent.querySelector('#cfg-nova-senha')?.addEventListener('input', atualizarIndicadorMatchSenha);
+    moduloContent.querySelector('#cfg-confirma-senha')?.addEventListener('input', atualizarIndicadorMatchSenha);
 
-        if (raw !== '') {
-            minutos = parseInt(raw, 10);
-            if (isNaN(minutos) || minutos < 1 || minutos > 480) {
-                window.appAlert('Atenção', 'Informe um valor entre 1 e 480 minutos, ou deixe em branco para usar o padrão.', 'warning');
+    moduloContent.querySelector('#btn-cfg-salvar-conta')?.addEventListener('click', async () => {
+        
+        const btnSalvarConta = moduloContent.querySelector('#btn-cfg-salvar-conta');
+        const s1 = moduloContent.querySelector('#cfg-nova-senha')?.value || '';
+        const s2 = moduloContent.querySelector('#cfg-confirma-senha')?.value || '';
+        const rawTempo = moduloContent.querySelector('#cfg-conta-tempo-sessao')?.value.trim() || '';
+
+        const mudouAvatar = Boolean(contaAvatarArquivoPendente);
+        const mudouSenha = senhaLiberadaParaEdicao && Boolean(s1 || s2);
+        const mudouTempo = rawTempo !== contaEstadoOriginal.tempoSessao;
+        const mudouTema = contaTemaSelecionado !== contaEstadoOriginal.tema;
+
+        if (!mudouAvatar && !mudouSenha && !mudouTempo && !mudouTema) {
+            window.appAlert('Atenção', 'Nenhuma alteração foi realizada na sua conta.', 'info');
+            return;
+        }
+
+        if (mudouSenha) {
+            if (s1.length < 6) {
+                window.appAlert('Atenção', 'A nova senha deve ter pelo menos 6 caracteres.', 'warning');
+                return;
+            }
+            if (s1 !== s2) {
+                window.appAlert('Atenção', 'As senhas digitadas não coincidem.', 'warning');
                 return;
             }
         }
 
-        try {
-            const { error } = await window.db
-                .from('usuarios')
-                .update({ tempo_sessao_minutos: minutos })
-                .eq('id', usuarioLogadoId);
-            if (error) throw error;
+        let minutos = null;
+        if (mudouTempo && rawTempo !== '') {
+            minutos = parseInt(rawTempo, 10);
+            if (isNaN(minutos) || minutos < 1 || minutos > 480) {
+                window.appAlert('Atenção', 'Informe um tempo de sessão entre 1 e 480 minutos, ou deixe em branco para usar o padrão.', 'warning');
+                return;
+            }
+        }
 
-            if (typeof window.atualizarMonitorSessao === 'function') {
-                await window.atualizarMonitorSessao();
+        const itensAlterados = [];
+        if (mudouAvatar) itensAlterados.push('Foto de Perfil');
+        if (mudouSenha) itensAlterados.push('Senha de Acesso');
+        if (mudouTempo) itensAlterados.push('Tempo de Sessão Ativa');
+        if (mudouTema) itensAlterados.push(`Aparência (${contaTemaSelecionado === 'dark' ? 'Escuro' : 'Claro'})`);
+
+        const conf = await window.appConfirm(
+            'Salvar Alterações da Conta',
+            `Deseja confirmar as alterações em: <strong>${itensAlterados.join(', ')}</strong>?`,
+            'info'
+        );
+        if (!conf) return;
+
+        if (btnSalvarConta) btnSalvarConta.disabled = true;
+
+        try {
+            const payloadUsuario = {};
+            let novaAvatarUrl = null;
+
+            if (mudouAvatar) {
+                const ext = contaAvatarArquivoPendente.name.split('.').pop();
+                const filename = `avatar_${usuarioLogadoId}_${Date.now()}.${ext}`;
+                const { error: upErr } = await window.db.storage.from('avatar_usuario').upload(filename, contaAvatarArquivoPendente);
+                if (upErr) throw upErr;
+
+                novaAvatarUrl = window.db.storage.from('avatar_usuario').getPublicUrl(filename).data.publicUrl;
+                payloadUsuario.avatar_url = novaAvatarUrl;
             }
 
-            window.appAlert(
-                'Sucesso',
-                minutos
-                    ? `Seu tempo de sessão ativa foi definido para ${minutos} minuto(s).`
-                    : 'Seu perfil voltou a usar o tempo padrão da aplicação.',
-                'success'
-            );
+            if (mudouTempo) {
+                payloadUsuario.tempo_sessao_minutos = minutos;
+            }
+
+            if (mudouTema) {
+                payloadUsuario.tema = contaTemaSelecionado;
+            }
+
+            if (Object.keys(payloadUsuario).length > 0) {
+                const { error: dbErr } = await window.db
+                    .from('usuarios')
+                    .update(payloadUsuario)
+                    .eq('id', usuarioLogadoId);
+                if (dbErr) throw dbErr;
+            }
+
+            if (mudouSenha) {
+                const { error: passErr } = await window.db.auth.updateUser({ password: s1 });
+                if (passErr) throw passErr;
+                resetarEstadoSenhaConta();
+            }
+
+            if (mudouAvatar && novaAvatarUrl) {
+                moduloContent.querySelector('#cfg-avatar-preview').innerHTML = `<img src="${novaAvatarUrl}" style="width:100%; height:100%; object-fit:cover;">`;
+                const footerAvatar = document.getElementById('layout-avatar');
+                if (footerAvatar) footerAvatar.innerHTML = `<img src="${novaAvatarUrl}" alt="Avatar">`;
+                contaAvatarArquivoPendente = null;
+                inAvatarFile.value = '';
+                const lblPendente = moduloContent.querySelector('#cfg-avatar-pendente-lbl');
+                if (lblPendente) lblPendente.style.display = 'none';
+            }
+
+            if (mudouTempo) {
+                contaEstadoOriginal.tempoSessao = rawTempo;
+                if (typeof window.atualizarMonitorSessao === 'function') {
+                    await window.atualizarMonitorSessao();
+                }
+            }
+
+            if (mudouTema) {
+                contaEstadoOriginal.tema = contaTemaSelecionado;
+                window.aplicarTemaSistema?.(contaTemaSelecionado, usuarioLogadoId);
+            }
+
+            window.appAlert('Sucesso', 'Alterações da conta salvas com sucesso!', 'success');
         } catch (err) {
-            console.error(err);
-            window.appAlert('Erro', 'Não foi possível salvar o tempo de sessão.', 'error');
+            console.error('Erro ao salvar alterações da conta:', err);
+            window.appAlert('Erro', err?.message || 'Não foi possível salvar as alterações da conta.', 'error');
+        } finally {
+            if (btnSalvarConta) btnSalvarConta.disabled = false;
         }
     });
 
@@ -555,6 +703,7 @@
                 await window.atualizarMonitorSessao();
             }
 
+            regrasEstadoOriginal = capturarEstadoRegras();
             window.appAlert('Sucesso', 'Regras operacionais salvas!', 'success');
         } catch (err) {
             window.appAlert('Erro', 'Falha ao salvar regras.', 'error');
@@ -567,6 +716,7 @@
                 'requisicoes-assinaturas': parseInt(moduloContent.querySelector('#cfg-bucket-req').value) || 0,
                 'emprestimos-assinaturas': parseInt(moduloContent.querySelector('#cfg-bucket-emp').value) || 0
             });
+            bucketsEstadoOriginal = capturarEstadoBuckets();
             window.appAlert('Sucesso', 'Política de retenção salva!', 'success');
         } catch (err) {
             window.appAlert('Erro', 'Falha ao salvar política de buckets.', 'error');
@@ -701,6 +851,8 @@
                 e.target.closest('tr').querySelectorAll('.cfg-chk-perm').forEach(c => c.checked = e.target.checked);
             });
         });
+
+        cargoEstadoOriginal = capturarEstadoCargoAtual();
     }
 
     moduloContent.querySelector('#btn-cfg-novo-cargo').addEventListener('click', async () => {
@@ -729,6 +881,7 @@
         const { error } = await window.db.from('cargos').update({ nome, permissoes: perms }).eq('id', cargoSelecionadoId);
         if (error) { window.appAlert('Erro', 'Falha ao salvar cargo.', 'error'); return; }
         await carregarCargos();
+        cargoEstadoOriginal = capturarEstadoCargoAtual();
         window.appAlert('Sucesso', 'Cargo e permissões atualizados!', 'success');
     });
 
@@ -2256,11 +2409,137 @@
         if (!link) { window.appAlert('Atenção', 'Informe um link válido.', 'warning'); return; }
         try {
             await salvarConfigChave('sobre', { link_app: link });
+            sobreLinkOriginal = link;
             window.appAlert('Sucesso', 'Link da aplicação salvo com sucesso!', 'success');
         } catch (err) {
             window.appAlert('Erro', 'Não foi possível salvar o link.', 'error');
         }
     });
+
+    // ================= VALIDAÇÃO DE FORMULÁRIO SUJO (ALTERAÇÕES NÃO SALVAS) =================
+    let regrasEstadoOriginal = null;
+    let bucketsEstadoOriginal = null;
+    let sobreLinkOriginal = '';
+    let cargoEstadoOriginal = null;
+
+    function capturarEstadoRegras() {
+        return JSON.stringify({
+            prazo: moduloContent.querySelector('#cfg-regra-prazo')?.value ?? '',
+            sessao: moduloContent.querySelector('#cfg-regra-tempo-sessao')?.value ?? '',
+            anexoReq: !!moduloContent.querySelector('#cfg-regra-anexo-req')?.checked,
+            anexoEmp: !!moduloContent.querySelector('#cfg-regra-anexo-emp')?.checked
+        });
+    }
+
+    function capturarEstadoBuckets() {
+        return JSON.stringify({
+            req: moduloContent.querySelector('#cfg-bucket-req')?.value ?? '',
+            emp: moduloContent.querySelector('#cfg-bucket-emp')?.value ?? ''
+        });
+    }
+
+    function capturarEstadoCargoAtual() {
+        if (!cargoSelecionadoId) return null;
+        const perms = Array.from(moduloContent.querySelectorAll('.cfg-chk-perm'))
+            .filter(c => c.checked)
+            .map(c => `${c.dataset.mod}:${c.dataset.acao}`)
+            .sort();
+        return JSON.stringify({
+            nome: moduloContent.querySelector('#cfg-cargo-nome')?.value ?? '',
+            perms
+        });
+    }
+
+    function sincronizarSnapshotsConfiguracoes() {
+        contaEstadoOriginal = {
+            tempoSessao: moduloContent.querySelector('#cfg-conta-tempo-sessao')?.value.trim() || '',
+            tema: contaTemaSelecionado
+        };
+        regrasEstadoOriginal = capturarEstadoRegras();
+        bucketsEstadoOriginal = capturarEstadoBuckets();
+        sobreLinkOriginal = moduloContent.querySelector('#cfg-sobre-link')?.value ?? '';
+        cargoEstadoOriginal = capturarEstadoCargoAtual();
+    }
+
+    function temAlteracoesPendentesConfig() {
+        const s1 = moduloContent.querySelector('#cfg-nova-senha')?.value || '';
+        const s2 = moduloContent.querySelector('#cfg-confirma-senha')?.value || '';
+        const rawTempo = moduloContent.querySelector('#cfg-conta-tempo-sessao')?.value.trim() || '';
+
+        const contaSuja =
+            Boolean(contaAvatarArquivoPendente) ||
+            (senhaLiberadaParaEdicao && Boolean(s1 || s2)) ||
+            rawTempo !== contaEstadoOriginal.tempoSessao ||
+            contaTemaSelecionado !== contaEstadoOriginal.tema;
+
+        const regrasSuja = regrasEstadoOriginal !== null && capturarEstadoRegras() !== regrasEstadoOriginal;
+        const bucketsSuja = bucketsEstadoOriginal !== null && capturarEstadoBuckets() !== bucketsEstadoOriginal;
+        const sobreSuja = (moduloContent.querySelector('#cfg-sobre-link')?.value ?? '') !== sobreLinkOriginal;
+
+        const estadoCargoAtual = capturarEstadoCargoAtual();
+        const cargoSuja = cargoSelecionadoId !== null && cargoEstadoOriginal !== null && estadoCargoAtual !== cargoEstadoOriginal;
+
+        return contaSuja || regrasSuja || bucketsSuja || sobreSuja || cargoSuja;
+    }
+
+    function descartarAlteracoesVisuaisConfig() {
+        // Restaura tema (caso tenha sido pré-visualizado sem salvar)
+        contaTemaSelecionado = contaEstadoOriginal.tema;
+        window.aplicarTemaSistema?.(contaEstadoOriginal.tema, usuarioLogadoId);
+        initSeletorTemaConfiguracoes();
+
+        // Limpa avatar pendente
+        contaAvatarArquivoPendente = null;
+        if (inAvatarFile) inAvatarFile.value = '';
+        const lblPendente = moduloContent.querySelector('#cfg-avatar-pendente-lbl');
+        if (lblPendente) lblPendente.style.display = 'none';
+        const previewEl = moduloContent.querySelector('#cfg-avatar-preview');
+        const avatarAtual = moduloContent.querySelector('#cfg-avatar-preview img')?.dataset.urlSalva;
+        if (previewEl && avatarAtual) {
+            previewEl.innerHTML = `<img src="${avatarAtual}" data-url-salva="${avatarAtual}" style="width:100%; height:100%; object-fit:cover;">`;
+        }
+
+        // Reseta senha
+        resetarEstadoSenhaConta();
+
+        // Restaura tempo de sessão da conta
+        const inTempoConta = moduloContent.querySelector('#cfg-conta-tempo-sessao');
+        if (inTempoConta) inTempoConta.value = contaEstadoOriginal.tempoSessao;
+
+        // Restaura regras, buckets e link
+        if (regrasEstadoOriginal) {
+            const r = JSON.parse(regrasEstadoOriginal);
+            if (moduloContent.querySelector('#cfg-regra-prazo')) moduloContent.querySelector('#cfg-regra-prazo').value = r.prazo;
+            if (moduloContent.querySelector('#cfg-regra-tempo-sessao')) moduloContent.querySelector('#cfg-regra-tempo-sessao').value = r.sessao;
+            if (moduloContent.querySelector('#cfg-regra-anexo-req')) moduloContent.querySelector('#cfg-regra-anexo-req').checked = r.anexoReq;
+            if (moduloContent.querySelector('#cfg-regra-anexo-emp')) moduloContent.querySelector('#cfg-regra-anexo-emp').checked = r.anexoEmp;
+        }
+        if (bucketsEstadoOriginal) {
+            const b = JSON.parse(bucketsEstadoOriginal);
+            if (moduloContent.querySelector('#cfg-bucket-req')) moduloContent.querySelector('#cfg-bucket-req').value = b.req;
+            if (moduloContent.querySelector('#cfg-bucket-emp')) moduloContent.querySelector('#cfg-bucket-emp').value = b.emp;
+        }
+        if (moduloContent.querySelector('#cfg-sobre-link')) {
+            moduloContent.querySelector('#cfg-sobre-link').value = sobreLinkOriginal;
+        }
+    }
+
+    window.verificarAlteracoesConfiguracoes = async function() {
+        if (!document.body.contains(moduloContent)) return true;
+        if (!temAlteracoesPendentesConfig()) return true;
+
+        const conf = await window.appConfirm(
+            'Descartar Alterações?',
+            'Existem alterações não salvas nas configurações. Deseja sair e descartá-las?',
+            'warning',
+            'Sim, descartar',
+            'Não, continuar'
+        );
+        if (!conf) return false;
+
+        descartarAlteracoesVisuaisConfig();
+        return true;
+    };
 
     await carregarInicial();
 })();

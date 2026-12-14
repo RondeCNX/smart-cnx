@@ -85,6 +85,257 @@ function aplicarPermissoesMenu() {
         const style = document.createElement('style');
         style.id = 'style-cnx-loader-global';
         style.textContent = `
+
+            /* Controles Retráteis da Janela (Minimizar / Maximizar / Fechar) */
+            body.dark-mode .window-controls {
+                background-color: #1e293b !important;
+                border: 1px solid #334155 !important;
+                box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45) !important;
+            }
+            body.dark-mode .window-controls .w-btn {
+                background-color: #0f172a !important;
+                color: #cbd5e1 !important;
+                border: 1px solid #334155 !important;
+            }
+            body.dark-mode .window-controls .w-btn:hover {
+                background-color: #334155 !important;
+                color: #ffffff !important;
+            }
+            body.dark-mode .window-controls .w-btn.close {
+                background-color: rgba(239, 68, 68, 0.16) !important;
+                color: #f87171 !important;
+                border-color: rgba(239, 68, 68, 0.35) !important;
+            }
+            body.dark-mode .window-controls .w-btn.close:hover {
+                background-color: #dc2626 !important;
+                color: #ffffff !important;
+            }
+
+            /* Menu Lateral Retrátil (Telas Abertas) */
+            body.dark-mode #sidebar-panel .sidebar-header {
+                color: #f8fafc !important;
+                border-bottom-color: #334155 !important;
+            }
+            body.dark-mode #sidebar-panel .sidebar-category {
+                color: #94a3b8 !important;
+            }
+            body.dark-mode #sidebar-panel .sidebar-item {
+                background-color: transparent !important;
+                border-color: #1e293b !important;
+            }
+            body.dark-mode #sidebar-panel .sidebar-item .item-info:hover,
+            body.dark-mode #sidebar-panel .sidebar-item .item-info:focus,
+            body.dark-mode #sidebar-panel .sidebar-item .item-info:focus-visible {
+                background-color: #1e293b !important;
+                color: var(--cnx-orange) !important;
+            }
+            body.dark-mode #sidebar-panel .btn-close-sidebar {
+                color: #94a3b8 !important;
+            }
+            body.dark-mode #sidebar-panel .btn-close-sidebar:hover {
+                background-color: rgba(239, 68, 68, 0.18) !important;
+                color: #f87171 !important;
+            }
+
+            /* Divisores e Foco por Teclado nos Dropdowns */
+            body.dark-mode .dropdown-menu .divider {
+                background-color: #1e293b !important;
+                border-color: #1e293b !important;
+            }
+            body.dark-mode .dropdown-menu a:focus,
+            body.dark-mode .dropdown-menu a:focus-visible {
+                background-color: #1e293b !important;
+                color: var(--cnx-orange) !important;
+            }
+                
+            /* Ícone nativo de calendário nos inputs type="date" */
+            body.dark-mode input[type="date"]::-webkit-calendar-picker-indicator {
+                filter: invert(0.85);
+                cursor: pointer;
+            }
+
+            /* Cards, Painéis e Blocos Brancos/Claros dentro dos Módulos (Relatórios e Configurações) */
+            body.dark-mode .modulo-container div[style*="background: white"],
+            body.dark-mode .modulo-container div[style*="background:white"] {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .modulo-container div[style*="background: #f8fafc"],
+            body.dark-mode .modulo-container div[style*="background:#f8fafc"] {
+                background-color: #162033 !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .modulo-container div[style*="background: #fff7ed"],
+            body.dark-mode .modulo-container div[style*="background:#fff7ed"] {
+                background-color: rgba(242, 101, 34, 0.14) !important;
+                border-color: rgba(242, 101, 34, 0.35) !important;
+                color: #fdba74 !important;
+            }
+
+            /* Contraste de Textos Escuros (Azul CNX e Cinza Escuro) dentro dos Módulos */
+            body.dark-mode .modulo-container span[style*="cnx-blue"],
+            body.dark-mode .modulo-container strong[style*="cnx-blue"],
+            body.dark-mode .modulo-container div[style*="color: var(--cnx-blue)"],
+            body.dark-mode .modulo-container label[style*="cnx-blue"] {
+                color: #93c5fd !important;
+            }
+            body.dark-mode .modulo-container label[style*="#334155"],
+            body.dark-mode .modulo-container div[style*="color: #334155"],
+            body.dark-mode .modulo-container .aud-celula-resumo {
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .modulo-container .aud-celula-resumo span {
+                color: #94a3b8 !important;
+            }
+
+            /* Filtro de Intervalo de Datas (ATÉ) */
+            body.dark-mode .filter-input-wrapper,
+            body.dark-mode #wrapper-periodo,
+            body.dark-mode #aud-wrapper-data {
+                background-color: #0f172a !important;
+            }
+
+            /* Relatórios: Botões de Agrupamento e Checkboxes de Colunas */
+            body.dark-mode button[class*="btn-agrupamento-"]:not(.active) {
+                background-color: #0f172a !important;
+                color: #cbd5e1 !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode .modulo-container label:has(input[class*="chk-col-"]) {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+
+            /* Configurações: Barra de Abas e Sub-abas */
+            body.dark-mode #modulo-configuracoes > div:has(.cfg-tab-btn) {
+                border-bottom-color: #334155 !important;
+            }
+            body.dark-mode .cfg-tab-btn {
+                color: #94a3b8 !important;
+            }
+            body.dark-mode .cfg-tab-btn.active {
+                color: #ffffff !important;
+            }
+            body.dark-mode .cfg-bkp-subtab-btn:not(.active) {
+                background-color: #1e293b !important;
+                color: #cbd5e1 !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode #cfg-tab-backup > div:first-child {
+                border-bottom-color: #334155 !important;
+            }
+
+            /* Configurações: Botões Secundários, Perigo e Ações */
+            body.dark-mode #btn-cfg-upload-avatar,
+            body.dark-mode #btn-cfg-copiar-link,
+            body.dark-mode .btn-exp-tabela {
+                background-color: #0f172a !important;
+                color: #93c5fd !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode .btn-imp-tabela {
+                background-color: rgba(242, 101, 34, 0.16) !important;
+                color: #fdba74 !important;
+                border-color: rgba(242, 101, 34, 0.45) !important;
+            }
+            body.dark-mode #btn-cfg-bkp-simular-json {
+                background-color: rgba(14, 165, 233, 0.16) !important;
+                color: #7dd3fc !important;
+                border-color: rgba(56, 189, 248, 0.4) !important;
+            }
+            body.dark-mode #btn-cfg-bkp-restaurar-json,
+            body.dark-mode #btn-cfg-limpar-buckets,
+            body.dark-mode #btn-cfg-excluir-cargo {
+                background-color: rgba(239, 68, 68, 0.16) !important;
+                color: #fca5a5 !important;
+                border-color: rgba(239, 68, 68, 0.4) !important;
+            }
+
+            /* Configurações: Aba Cargos (Lista e Matriz de Permissões) */
+            body.dark-mode #cfg-lista-cargos .btn-sel-cargo {
+                background-color: #0f172a !important;
+                color: #e2e8f0 !important;
+                border-bottom-color: #1e293b !important;
+            }
+            body.dark-mode #cfg-lista-cargos .btn-sel-cargo[style*="#fff7ed"] {
+                background-color: rgba(242, 101, 34, 0.16) !important;
+                color: var(--cnx-orange) !important;
+            }
+            body.dark-mode #cfg-cargo-perms-body tr[style*="#f1f5f9"] {
+                background-color: #1e293b !important;
+            }
+            body.dark-mode #cfg-cargo-perms-body td[style*="cnx-blue"] {
+                color: #93c5fd !important;
+            }
+            body.dark-mode #cfg-cargo-perms-body td[style*="#f8fafc"] {
+                background-color: #162033 !important;
+            }
+            body.dark-mode #cfg-cargo-perms-body label[style*="#f8fafc"] {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+
+            /* Configurações: Aba Sobre (Trilha das Barras de Uso e Avatar) */
+            body.dark-mode #cfg-avatar-preview,
+            body.dark-mode #cfg-tab-sobre div[style*="background: #e2e8f0"] {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+            }
+
+            /* Corrige autofill do navegador (Chrome/Edge) no modo escuro */
+            body.dark-mode input:-webkit-autofill,
+            body.dark-mode input:-webkit-autofill:hover,
+            body.dark-mode input:-webkit-autofill:focus,
+            body.dark-mode textarea:-webkit-autofill,
+            body.dark-mode select:-webkit-autofill {
+                -webkit-box-shadow: 0 0 0 1000px #0f172a inset !important;
+                -webkit-text-fill-color: #f1f5f9 !important;
+                caret-color: #f1f5f9 !important;
+                transition: background-color 5000s ease-in-out 0s;
+            }
+
+            /* Botão Habilitar Alteração de Senha (Minha Conta) */
+            body.dark-mode #btn-cfg-habilitar-senha {
+                background-color: #0f172a !important;
+                color: #93c5fd !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode #btn-cfg-habilitar-senha:hover {
+                border-color: var(--cnx-orange) !important;
+                color: #ffffff !important;
+            }
+            /* Catálogo de Atalhos: Rodapé e Teclas no Modo Escuro */
+            body.dark-mode #cnx-modal-atalhos .cnx-atalhos-box > div:last-child {
+                background-color: #1e293b !important;
+                border-top-color: #334155 !important;
+                color: #94a3b8 !important;
+            }
+            body.dark-mode #cnx-modal-atalhos .cnx-atalhos-box > div:last-child strong {
+                color: #f8fafc !important;
+            }
+            body.dark-mode .cnx-kbd-mod {
+                background-color: #1e3a5f !important;
+                color: #e0f2fe !important;
+                border-color: #38bdf8 !important;
+                box-shadow: 0 2px 0 #0c1f38 !important;
+            }
+            body.dark-mode .cnx-kbd-key {
+                background-color: rgba(242, 101, 34, 0.16) !important;
+                color: #fdba74 !important;
+                border-color: rgba(242, 101, 34, 0.45) !important;
+                box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45) !important;
+            }
+            body.dark-mode .cnx-kbd-action {
+                background-color: #1e293b !important;
+                color: #cbd5e1 !important;
+                border-color: #475569 !important;
+                box-shadow: 0 2px 0 #0f172a !important;
+            }
+
             .cnx-loader-dinamico {
                 position: relative;
                 width: 38px;
@@ -1766,7 +2017,8 @@ const menuEstrutura = {
 };
 
 function renderizarSidebar() {
-    let html = '<div class="sidebar-header">Telas Abertas</div>';
+    let bodyHtml = '';
+
     for (const [cat, items] of Object.entries(menuEstrutura)) {
         let itemsHtml = '';
         items.forEach(item => {
@@ -1783,11 +2035,11 @@ function renderizarSidebar() {
                 `;
             }
         });
-        if (itemsHtml) html += `<div class="sidebar-category">${cat}</div>${itemsHtml}`;
+        if (itemsHtml) bodyHtml += `<div class="sidebar-category">${cat}</div>${itemsHtml}`;
     }
 
     if (janelasAbertas['configuracoes'] && idAtual !== 'configuracoes') {
-        html += `
+        bodyHtml += `
             <div class="sidebar-category">Sistema</div>
             <div class="sidebar-item">
                 <div class="item-info" tabindex="0" data-rota="configuracoes" onclick="restaurarJanela('configuracoes')" style="flex:1;">
@@ -1800,10 +2052,25 @@ function renderizarSidebar() {
         `;
     }
 
-    if (html === '<div class="sidebar-header">Telas Abertas</div>') {
-        html += '<div style="padding: 1.5rem; text-align: center; color: #94a3b8; font-size: 0.75rem;">Nenhuma tela minimizada.</div>';
-    }
-    sidebarPanel.innerHTML = html;
+    const temTelasMinimizadas = bodyHtml !== '';
+    const btnFecharTudo = temTelasMinimizadas
+        ? `<button type="button" class="btn-close-all-sidebar" onclick="fecharTodasJanelas(event)" title="Fechar todas as telas abertas" style="background: none; border: none; color: #94a3b8; font-size: 0.68rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 4px; transition: color 0.15s ease, background-color 0.15s ease;">
+                <i data-lucide="x-circle" style="width: 12px; height: 12px;"></i>
+                <span>Fechar tudo</span>
+           </button>`
+        : '';
+
+    const headerHtml = `
+        <div class="sidebar-header" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span>Telas Abertas</span>
+            ${btnFecharTudo}
+        </div>
+    `;
+
+    sidebarPanel.innerHTML = headerHtml + (temTelasMinimizadas
+        ? bodyHtml
+        : '<div style="padding: 1.5rem; text-align: center; color: #94a3b8; font-size: 0.75rem;">Nenhuma tela minimizada.</div>');
+
     lucide.createIcons();
 }
 
@@ -1943,7 +2210,12 @@ window.toggleMaximizar = function(rota) {
     }
 };
 
-window.fecharJanela = function(rota) {
+window.fecharJanela = async function(rota) {
+    if (rota === 'configuracoes' && typeof window.verificarAlteracoesConfiguracoes === 'function') {
+        const podeFechar = await window.verificarAlteracoesConfiguracoes();
+        if (!podeFechar) return;
+    }
+
     const frame = document.getElementById(`janela-${rota}`);
     if (frame) frame.remove();
     delete janelasAbertas[rota];
@@ -1967,8 +2239,48 @@ window.fecharJanelaPeloSidebar = function(e, rota) {
     fecharJanela(rota);
 };
 
+window.fecharTodasJanelas = async function(e) {
+    if (e) e.stopPropagation();
+
+    const rotas = Object.keys(janelasAbertas);
+    for (const rota of rotas) {
+        await window.fecharJanela(rota);
+    }
+
+    sidebarPanel?.classList.remove('cnx-sidebar-open');
+    renderizarSidebar();
+};
+
 window.restaurarJanela = function(rota) {
     navegarPara(rota);
+};
+
+window.minimizarTodasJanelas = function() {
+    document.querySelectorAll('.dropdown-menu').forEach(el => el.classList.remove('show'));
+
+    for (const rota in janelasAbertas) {
+        if (timeoutJanelas[rota]) clearTimeout(timeoutJanelas[rota]);
+        const frame = janelasAbertas[rota]?.node;
+        if (frame) {
+            frame.classList.add('minimized');
+            frame.style.display = 'none';
+        }
+    }
+
+    if (idAtual !== 'dashboard') {
+        navegarPara('dashboard');
+    } else {
+        renderizarSidebar();
+    }
+};
+
+window.abrirMinhaConta = async function() {
+    await navegarPara('configuracoes');
+
+    const btnMinhaConta = document.querySelector('#janela-configuracoes .cfg-tab-btn[data-target="cfg-tab-conta"]');
+    if (btnMinhaConta) {
+        btnMinhaConta.click();
+    }
 };
 
 // ================= MONITOR DE SESSÃO ATIVA (INATIVIDADE + CONTADOR 60s) =================
@@ -3661,6 +3973,525 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
             btnSelecionar.click();
         }
     });
+})();
+
+// ================= MOTOR GLOBAL DE TEMA (CLARO / ESCURO POR USUÁRIO) =================
+(function setupTemaGlobalPorUsuario() {
+    if (!document.getElementById('style-cnx-dark-mode')) {
+        const style = document.createElement('style');
+        style.id = 'style-cnx-dark-mode';
+        style.textContent = `
+            body.dark-mode {
+                background-color: #0b1220 !important;
+                color: #e2e8f0 !important;
+            }
+
+            /* Janelas, Containers e Cabeçalhos de Módulo */
+            body.dark-mode .window-frame,
+            body.dark-mode .modulo-container,
+            body.dark-mode .modulo-header,
+            body.dark-mode .dashboard-container {
+                background-color: #0f172a !important;
+                color: #e2e8f0 !important;
+                border-color: #1e293b !important;
+            }
+            body.dark-mode .modulo-header h2,
+            body.dark-mode .modulo-container h3,
+            body.dark-mode .modulo-container h4,
+            body.dark-mode .form-group label {
+                color: #f1f5f9 !important;
+            }
+            body.dark-mode .modulo-header p,
+            body.dark-mode .tabela-info-bar,
+            body.dark-mode .filters-label {
+                color: #94a3b8 !important;
+            }
+
+            /* Barra de Filtros, Botões de Filtro e Área de Tags */
+            body.dark-mode .filter-bar,
+            body.dark-mode .active-filters-area {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .input-with-checkbox,
+            body.dark-mode .filter-select,
+            body.dark-mode .filter-input,
+            body.dark-mode .input-standard,
+            body.dark-mode select,
+            body.dark-mode textarea,
+            body.dark-mode input[type="text"],
+            body.dark-mode input[type="email"],
+            body.dark-mode input[type="password"],
+            body.dark-mode input[type="number"],
+            body.dark-mode input[type="date"] {
+                background-color: #0f172a !important;
+                color: #f1f5f9 !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode input::placeholder,
+            body.dark-mode textarea::placeholder {
+                color: #64748b !important;
+            }
+            body.dark-mode .filter-btn.add {
+                background-color: rgba(242, 101, 34, 0.14) !important;
+                color: #fdba74 !important;
+                border-color: rgba(242, 101, 34, 0.45) !important;
+            }
+            body.dark-mode .filter-btn.add:hover {
+                background-color: rgba(242, 101, 34, 0.24) !important;
+            }
+            body.dark-mode .filter-btn.apply {
+                background-color: rgba(22, 163, 74, 0.16) !important;
+                color: #86efac !important;
+                border-color: rgba(34, 197, 94, 0.45) !important;
+            }
+            body.dark-mode .filter-btn.apply:hover {
+                background-color: rgba(22, 163, 74, 0.26) !important;
+            }
+            body.dark-mode .filter-btn.clear,
+            body.dark-mode .btn-cancel {
+                background-color: #1e293b !important;
+                color: #cbd5e1 !important;
+                border-color: #475569 !important;
+            }
+            body.dark-mode .filter-btn.clear:hover,
+            body.dark-mode .btn-cancel:hover {
+                background-color: #334155 !important;
+                color: #ffffff !important;
+            }
+
+            /* Tags de Filtros Ativos */
+            body.dark-mode .tags-container > div,
+            body.dark-mode .tags-dropdown-content > div,
+            body.dark-mode .btn-more-tags {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .tags-container strong,
+            body.dark-mode .tags-dropdown-content strong {
+                color: #93c5fd !important;
+            }
+            body.dark-mode .tags-dropdown-header {
+                background-color: #1e293b !important;
+                color: #f1f5f9 !important;
+                border-bottom-color: #334155 !important;
+            }
+
+            /* Tabelas, Cabeçalhos Internos e Ações */
+            body.dark-mode .table-container,
+            body.dark-mode .table-scroll-wrapper {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode .table-scroll-wrapper thead th,
+            body.dark-mode .modal-box thead th {
+                background-color: #1e293b !important;
+                color: #e2e8f0 !important;
+                border-bottom-color: #334155 !important;
+                box-shadow: 0 1px 0 #334155 !important;
+            }
+            body.dark-mode .data-table,
+            body.dark-mode table {
+                background-color: #0f172a !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .data-table tbody tr,
+            body.dark-mode .table-scroll-wrapper tbody tr {
+                border-bottom-color: #1e293b !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .data-table tbody tr:hover,
+            body.dark-mode .table-scroll-wrapper tbody tr:hover {
+                background-color: rgba(242, 101, 34, 0.14) !important;
+            }
+            body.dark-mode .data-table tbody tr.cnx-row-selected,
+            body.dark-mode .data-table tbody tr.cnx-row-selected:hover {
+                background-color: rgba(242, 101, 34, 0.22) !important;
+                box-shadow: inset 3px 0 0 var(--cnx-orange) !important;
+            }
+            body.dark-mode .data-table td,
+            body.dark-mode .table-scroll-wrapper td {
+                color: #e2e8f0;
+            }
+            body.dark-mode .data-table td[style*="cnx-blue"],
+            body.dark-mode .table-scroll-wrapper td[style*="cnx-blue"] {
+                color: #93c5fd !important;
+            }
+            /* Ícones de ação nas linhas da tabela */
+            body.dark-mode .data-table tbody button[style*="cnx-blue"],
+            body.dark-mode .table-scroll-wrapper tbody button[style*="cnx-blue"],
+            body.dark-mode .data-table tbody .btn-ver,
+            body.dark-mode .data-table tbody .btn-hist,
+            body.dark-mode .data-table tbody .btn-historico,
+            body.dark-mode .data-table tbody .btn-editar {
+                color: #93c5fd !important;
+            }
+            body.dark-mode .data-table tbody button[style*="cnx-blue"]:hover,
+            body.dark-mode .data-table tbody .btn-ver:hover,
+            body.dark-mode .data-table tbody .btn-hist:hover,
+            body.dark-mode .data-table tbody .btn-historico:hover,
+            body.dark-mode .data-table tbody .btn-editar:hover {
+                color: var(--cnx-orange) !important;
+            }
+            body.dark-mode .data-table tbody .btn-status[data-ativo="true"] {
+                color: #4ade80 !important;
+            }
+            body.dark-mode .data-table tbody .btn-status[data-ativo="false"] {
+                color: #64748b !important;
+            }
+            body.dark-mode .scroll-load-more-row {
+                background-color: #1e293b !important;
+            }
+
+            /* Botão discreto "Fechar tudo" no Menu Lateral */
+            #sidebar-panel .btn-close-all-sidebar:hover {
+                color: #ef4444 !important;
+                background-color: rgba(239, 68, 68, 0.1) !important;
+            }
+            body.dark-mode #sidebar-panel .btn-close-all-sidebar {
+                color: #94a3b8 !important;
+            }
+            body.dark-mode #sidebar-panel .btn-close-all-sidebar:hover {
+                color: #f87171 !important;
+                background-color: rgba(239, 68, 68, 0.18) !important;
+            }
+
+            /* Modais, Barra de Abas, Cards Internos e Painéis Específicos */
+            body.dark-mode .modal-box,
+            body.dark-mode .modal-content-scroll,
+            body.dark-mode .cnx-atalhos-box {
+                background-color: #0f172a !important;
+                color: #e2e8f0 !important;
+                border: 1px solid #334155;
+            }
+            body.dark-mode .modal-box > div:has(.tab-btn),
+            body.dark-mode .modal-box > div:has(.tab-form-btn) {
+                background-color: #1e293b !important;
+                border-bottom-color: #334155 !important;
+            }
+            body.dark-mode .tab-btn,
+            body.dark-mode .tab-form-btn {
+                color: #94a3b8 !important;
+            }
+            body.dark-mode .tab-btn.active,
+            body.dark-mode .tab-form-btn.active {
+                color: #ffffff !important;
+            }
+            body.dark-mode .modal-content-scroll div[style*="background: #f8fafc"],
+            body.dark-mode .modal-content-scroll div[style*="background: white"] {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .modal-content-scroll div[style*="border-bottom: 1px solid #e2e8f0"] {
+                border-bottom-color: #334155 !important;
+            }
+            body.dark-mode .modal-content-scroll hr {
+                border-top-color: #334155 !important;
+            }
+            body.dark-mode .modal-content-scroll span[style*="cnx-blue"],
+            body.dark-mode .modal-content-scroll label[style*="cnx-blue"],
+            body.dark-mode #lbl-user-solicitante {
+                color: #93c5fd !important;
+            }
+
+            /* Aba 4 de Requisições (Expedição / Faturamento) */
+            body.dark-mode .modal-content-scroll div[style*="#faf5ff"] {
+                background-color: rgba(126, 34, 206, 0.14) !important;
+                border-color: rgba(192, 132, 252, 0.35) !important;
+            }
+            body.dark-mode .modal-content-scroll div[style*="#faf5ff"] h4 {
+                color: #d8b4fe !important;
+            }
+            body.dark-mode .modal-content-scroll div[style*="#faf5ff"] label {
+                color: #e9d5ff !important;
+            }
+
+            /* Aba 3 de Empréstimos (Painel de Devolução) */
+            body.dark-mode #painel-devolucao,
+            body.dark-mode .modal-content-scroll div[style*="#ecfdf5"] {
+                background-color: rgba(22, 163, 74, 0.14) !important;
+                border-color: rgba(74, 222, 128, 0.35) !important;
+            }
+            body.dark-mode #painel-devolucao h4,
+            body.dark-mode #painel-devolucao label,
+            body.dark-mode .modal-content-scroll div[style*="#ecfdf5"] h4,
+            body.dark-mode .modal-content-scroll div[style*="#ecfdf5"] label {
+                color: #86efac !important;
+            }
+
+            /* Usuários: Avatar e Matriz de Permissões */
+            body.dark-mode #avatar-preview-container {
+                background-color: #0f172a !important;
+                border-color: #475569 !important;
+            }
+            body.dark-mode #container-tabela-vinculos,
+            body.dark-mode #container-permissoes {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode #tabela-vinculos-body tr {
+                border-bottom-color: #1e293b !important;
+            }
+            body.dark-mode #tabela-permissoes-body tr[style*="background: #f1f5f9"] {
+                background-color: #1e293b !important;
+                border-bottom-color: #334155 !important;
+            }
+            body.dark-mode #tabela-permissoes-body tr[style*="background: white"] {
+                background-color: #0f172a !important;
+                border-bottom-color: #1e293b !important;
+            }
+            body.dark-mode #tabela-permissoes-body td[style*="cnx-blue"] {
+                color: #93c5fd !important;
+            }
+            body.dark-mode #tabela-permissoes-body td[style*="background: #f8fafc"] {
+                background-color: #162033 !important;
+            }
+            body.dark-mode #tabela-permissoes-body label[style*="background: #f8fafc"] {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+
+            body.dark-mode .modal-footer,
+            body.dark-mode .cnx-atalhos-grid {
+                background-color: #1e293b !important;
+                border-top-color: #334155 !important;
+            }
+            body.dark-mode .cnx-atalhos-card {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode .cnx-atalhos-card h4 {
+                color: #f8fafc !important;
+                border-bottom-color: #1e293b !important;
+            }
+            body.dark-mode .cnx-atalho-row {
+                color: #cbd5e1 !important;
+                border-bottom-color: #1e293b !important;
+            }
+
+            /* Pop-ups Globais (Confirmação, Alerta, Sessão) */
+            body.dark-mode .custom-popup-box {
+                background-color: #0f172a !important;
+                color: #e2e8f0 !important;
+                border: 1px solid #334155 !important;
+            }
+            body.dark-mode #popup-title,
+            body.dark-mode #modal-sessao-expirando h3 {
+                color: #f8fafc !important;
+            }
+            body.dark-mode #popup-message,
+            body.dark-mode #modal-sessao-expirando p {
+                color: #cbd5e1 !important;
+            }
+            body.dark-mode #global-popup .popup-btn.cancel,
+            body.dark-mode #modal-sessao-expirando .popup-btn.cancel {
+                background-color: #1e293b !important;
+                color: #e2e8f0 !important;
+                border: 1px solid #475569 !important;
+            }
+
+            /* Modal Histórico de Alterações (Global) */
+            body.dark-mode #global-historico-modal .historico-modal-box,
+            body.dark-mode #global-historico-modal .modal-box,
+            body.dark-mode #historico-content {
+                background-color: #0f172a !important;
+                color: #e2e8f0 !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode #historico-content .timeline::before {
+                background-color: #334155 !important;
+            }
+            body.dark-mode #historico-content .timeline-content {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode #historico-content .timeline-user,
+            body.dark-mode #historico-content .timeline-header span {
+                color: #94a3b8 !important;
+            }
+            body.dark-mode #historico-content .timeline-details {
+                border-top-color: #334155 !important;
+            }
+            body.dark-mode #historico-content .timeline-details > div[style*="background: white"] {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode #historico-content .timeline-details div[style*="background: #f8fafc"] {
+                background-color: #162033 !important;
+                color: #93c5fd !important;
+                border-bottom-color: #334155 !important;
+            }
+            body.dark-mode #historico-content .timeline-details div[style*="background: #fef2f2"] {
+                background-color: rgba(239, 68, 68, 0.14) !important;
+                color: #fca5a5 !important;
+                border-color: rgba(239, 68, 68, 0.3) !important;
+            }
+            body.dark-mode #historico-content .timeline-details div[style*="background: #ecfdf5"] {
+                background-color: rgba(16, 185, 129, 0.14) !important;
+                color: #6ee7b7 !important;
+                border-color: rgba(16, 185, 129, 0.3) !important;
+            }
+
+            /* Dropdowns, Divisores, Menu Lateral e Rodapé */
+            body.dark-mode .dropdown-menu,
+            body.dark-mode .tags-dropdown,
+            body.dark-mode #sidebar-panel,
+            body.dark-mode .bottom-footer {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .dropdown-menu hr,
+            body.dark-mode .dropdown-menu .dropdown-divider {
+                border-color: #1e293b !important;
+                background-color: #1e293b !important;
+            }
+            body.dark-mode .dropdown-menu a {
+                border-color: #1e293b !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode .dropdown-menu a:hover {
+                background-color: #1e293b !important;
+                color: var(--cnx-orange) !important;
+            }
+            body.dark-mode .bottom-footer .user-name {
+                color: #f8fafc !important;
+            }
+            body.dark-mode .bottom-footer .user-role-divider {
+                color: #94a3b8 !important;
+            }
+            body.dark-mode .btn-filtro-almox {
+                background-color: #1e293b !important;
+                border-color: #475569 !important;
+                color: #f1f5f9 !important;
+            }
+            body.dark-mode .btn-filtro-almox:hover {
+                border-color: var(--cnx-orange) !important;
+            }
+            body.dark-mode #menu-filtro-almox .filtro-header {
+                background-color: #1e293b !important;
+                border-bottom-color: #334155 !important;
+            }
+            body.dark-mode #menu-filtro-almox .filtro-header label {
+                color: #f1f5f9 !important;
+            }
+            body.dark-mode #menu-filtro-almox .filtro-lista {
+                background-color: #0f172a !important;
+            }
+            body.dark-mode #menu-filtro-almox .filtro-lista label {
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode #menu-filtro-almox .filtro-lista label:hover {
+                background-color: #1e293b !important;
+            }
+            body.dark-mode #sidebar-panel .sidebar-item .item-info {
+                color: #e2e8f0 !important;
+            }
+
+            /* Card de Configuração de Aparência */
+            body.dark-mode .cnx-tema-card {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+            }
+            body.dark-mode .cnx-tema-btn {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+                color: #cbd5e1 !important;
+            }
+            body.dark-mode .cnx-tema-btn.active {
+                background-color: rgba(242, 101, 34, 0.16) !important;
+                border-color: var(--cnx-orange) !important;
+                color: #ffffff !important;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    function normalizarTema(tema) {
+        return tema === 'dark' ? 'dark' : 'light';
+    }
+
+    window.aplicarTemaSistema = function(tema, userId = null) {
+        const temaFinal = normalizarTema(tema);
+        document.body.classList.toggle('dark-mode', temaFinal === 'dark');
+        window.temaAtualSistema = temaFinal;
+
+        if (userId) {
+            localStorage.setItem(`cnx_tema_${userId}`, temaFinal);
+        }
+
+        document.dispatchEvent(new CustomEvent('cnxTemaAlterado', { detail: { tema: temaFinal } }));
+    };
+
+    window.carregarTemaUsuario = async function() {
+        try {
+            if (!window.db?.auth) return;
+            const { data: { session } } = await window.db.auth.getSession();
+            if (!session?.user?.id) return;
+
+            const uid = session.user.id;
+
+            // Aplica cache local do usuário imediatamente para evitar piscada
+            const cacheLocal = localStorage.getItem(`cnx_tema_${uid}`);
+            if (cacheLocal) {
+                window.aplicarTemaSistema(cacheLocal);
+            }
+
+            // Sincroniza com o valor salvo no banco de dados
+            const { data, error } = await window.db
+                .from('usuarios')
+                .select('tema')
+                .eq('id', uid)
+                .single();
+
+            if (!error && data?.tema) {
+                window.aplicarTemaSistema(data.tema, uid);
+            } else if (!cacheLocal) {
+                window.aplicarTemaSistema('light', uid);
+            }
+        } catch (err) {
+            console.warn('Não foi possível carregar o tema do usuário:', err);
+        }
+    };
+
+    window.salvarTemaUsuario = async function(novoTema) {
+        const temaFinal = normalizarTema(novoTema);
+        try {
+            const { data: { session } } = await window.db.auth.getSession();
+            if (!session?.user?.id) {
+                window.aplicarTemaSistema(temaFinal);
+                return false;
+            }
+
+            const uid = session.user.id;
+            window.aplicarTemaSistema(temaFinal, uid);
+
+            const { error } = await window.db
+                .from('usuarios')
+                .update({ tema: temaFinal })
+                .eq('id', uid);
+
+            if (error) throw error;
+            return true;
+        } catch (err) {
+            console.error('Erro ao salvar tema do usuário:', err);
+            if (window.appAlert) {
+                window.appAlert('Erro', 'Não foi possível salvar a preferência de tema no seu perfil.', 'error');
+            }
+            return false;
+        }
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => window.carregarTemaUsuario());
+    } else {
+        window.carregarTemaUsuario();
+    }
 })();
 
 // ================= HELPER GLOBAL: CONFIRMAR E SALVAR SEM "PISCAR" O FORMULÁRIO =================

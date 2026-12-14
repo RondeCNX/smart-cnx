@@ -461,6 +461,102 @@
         @keyframes slideInRight { to { opacity: 1; transform: translateX(0); } }
         @keyframes slideInUp { to { opacity: 1; transform: translateY(0); } }
         @keyframes fadeIn { to { opacity: 0.8; } }
+
+        /* Botão discreto de alternância de tema no canto da tela */
+        .btn-toggle-tema-login {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            z-index: 25;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(8px);
+            color: #ffffff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+            transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+        }
+        .btn-toggle-tema-login:hover {
+            transform: translateY(-1px);
+            border-color: var(--cnx-orange);
+            background: rgba(15, 23, 42, 0.72);
+        }
+
+       /* ================= MODO CLARO (EXPLÍCITO CONTRA AUTOFILL) ================= */
+        body:not(.dark-mode) .input-wrapper input {
+            background-color: #f1f5f9;
+            border-color: #e2e8f0;
+            color: var(--text-main);
+        }
+        body:not(.dark-mode) .input-wrapper input:-webkit-autofill,
+        body:not(.dark-mode) .input-wrapper input:-webkit-autofill:hover,
+        body:not(.dark-mode) .input-wrapper input:-webkit-autofill:focus {
+            -webkit-box-shadow: 0 0 0 1000px #f1f5f9 inset !important;
+            -webkit-text-fill-color: #1e293b !important;
+            caret-color: #1e293b !important;
+            transition: background-color 5000s ease-in-out 0s;
+        }
+
+        /* ================= MODO ESCURO (LOGIN) ================= */
+        body.dark-mode #app-container::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.48);
+            pointer-events: none;
+            z-index: 1;
+        }
+        body.dark-mode .login-card {
+            background: #0f172a;
+            border-color: #334155;
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.65);
+        }
+        body.dark-mode .login-header h2 {
+            color: #f8fafc;
+        }
+        body.dark-mode .login-header p {
+            color: #94a3b8;
+        }
+        body.dark-mode .input-group label {
+            color: #cbd5e1;
+        }
+        body.dark-mode .input-wrapper input {
+            background-color: #1e293b;
+            border-color: #334155;
+            color: #f8fafc;
+        }
+        body.dark-mode .input-wrapper input:focus {
+            background-color: #0b1220;
+            border-color: var(--cnx-orange);
+            box-shadow: 0 0 0 3px rgba(242, 101, 34, 0.2);
+        }
+        body.dark-mode .input-wrapper input::placeholder {
+            color: #64748b;
+        }
+        body.dark-mode .input-wrapper input:-webkit-autofill,
+        body.dark-mode .input-wrapper input:-webkit-autofill:hover,
+        body.dark-mode .input-wrapper input:-webkit-autofill:focus {
+            -webkit-box-shadow: 0 0 0 1000px #1e293b inset !important;
+            -webkit-text-fill-color: #f8fafc !important;
+            caret-color: #f8fafc !important;
+            transition: background-color 5000s ease-in-out 0s;
+        }
+        body.dark-mode .msg-erro {
+            background-color: rgba(239, 68, 68, 0.14);
+            border-color: rgba(248, 113, 113, 0.35);
+            color: #fca5a5;
+        }
+        body.dark-mode .btn-toggle-tema-login {
+            background: rgba(30, 41, 59, 0.85);
+            border-color: #475569;
+        }
+
     </style>
 </head>
 <body>
@@ -511,6 +607,10 @@
         </div>
     </div>
 
+    <button type="button" id="btn-toggle-tema-login" class="btn-toggle-tema-login" title="Alternar tema claro/escuro">
+        <i data-lucide="moon" style="width: 18px; height: 18px;"></i>
+    </button>
+
     <!-- SPLASH SCREEN (Mostrada APENAS APÓS o login) -->
     <div id="splash-screen">
         <div class="splash-content">
@@ -552,6 +652,12 @@
         document.addEventListener('DOMContentLoaded', () => {
             lucide.createIcons();
 
+
+            const btnTemaLogin = document.getElementById('btn-toggle-tema-login');
+            const mediaQueryTema = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+            const iconeTemaLogin = document.getElementById('icone-tema-login');
+            const CHAVE_TEMA_LOGIN = 'cnx_login_tema';
+
             const BREAKPOINT_MOBILE = 992; 
             const appContainer = document.getElementById('app-container');
             const splashScreen = document.getElementById('splash-screen');
@@ -566,6 +672,48 @@
             const msgErroText = document.getElementById('msg-erro-text');
             const togglePasswordBtn = document.getElementById('togglePassword');
             const eyeIcon = document.getElementById('eyeIcon');
+
+            function obterTemaInicialLogin() {
+                const salvo = localStorage.getItem(CHAVE_TEMA_LOGIN);
+                if (salvo === 'dark' || salvo === 'light') return salvo;
+                return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+
+            function aplicarTemaLogin(tema) {
+                const ehEscuro = tema === 'dark';
+                document.body.classList.toggle('dark-mode', ehEscuro);
+
+                [emailInput, senhaInput].forEach(inp => {
+                    if (!inp) return;
+                    const valorAtual = inp.value;
+                    if (valorAtual) {
+                        inp.style.display = 'none';
+                        void inp.offsetHeight;
+                        inp.style.display = '';
+                        inp.value = valorAtual;
+                    }
+                });
+
+                if (btnTemaLogin) {
+                    const nomeIcone = ehEscuro ? 'sun' : 'moon';
+                    const corIcone = ehEscuro ? '#fbbf24' : '#ffffff';
+                    btnTemaLogin.innerHTML = `<i data-lucide="${nomeIcone}" style="width: 18px; height: 18px; color: ${corIcone};"></i>`;
+                    btnTemaLogin.setAttribute('title', ehEscuro ? 'Mudar para tema claro' : 'Mudar para tema escuro');
+                    if (window.lucide) lucide.createIcons();
+                }
+            }
+
+            aplicarTemaLogin(mediaQueryTema?.matches ? 'dark' : 'light');
+
+            mediaQueryTema?.addEventListener('change', (e) => {
+                aplicarTemaLogin(e.matches ? 'dark' : 'light');
+            });
+
+            btnTemaLogin?.addEventListener('click', () => {
+                const proximo = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
+                aplicarTemaLogin(proximo);
+            });
+
 
             // Limpa sessão residual
             if (window.db && window.db.auth) {
