@@ -4408,6 +4408,62 @@ window.exibirAnimacaoLogout = function(subtitulo = 'Encerrando sua sessão com s
                 border-color: var(--cnx-orange) !important;
                 color: #ffffff !important;
             }
+
+            /* Painel de Pendências / Notificações (Tela Inicial) */
+            body.dark-mode #painel-pendencias-home {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+                box-shadow: 0 18px 36px rgba(0, 0, 0, 0.55) !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-topo {
+                background-color: #1e293b !important;
+                border-bottom-color: #334155 !important;
+                color: #f8fafc !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-titulo {
+                color: #f8fafc !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-refresh {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+                color: #cbd5e1 !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-refresh:hover {
+                border-color: var(--cnx-orange) !important;
+                color: #ffffff !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-sub {
+                color: #93c5fd !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-item {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                color: #e2e8f0 !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-item:hover {
+                background-color: rgba(242, 101, 34, 0.14) !important;
+                border-color: var(--cnx-orange) !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-item-topo {
+                color: #f8fafc !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-item-sub,
+            body.dark-mode #painel-pendencias-home .painel-pend-loading {
+                color: #94a3b8 !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-badge.laranja {
+                background-color: rgba(242, 101, 34, 0.2) !important;
+                color: #fdba74 !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-badge.azul {
+                background-color: rgba(56, 189, 248, 0.18) !important;
+                color: #7dd3fc !important;
+            }
+            body.dark-mode #painel-pendencias-home .painel-pend-badge.vermelho {
+                background-color: rgba(239, 68, 68, 0.2) !important;
+                color: #fca5a5 !important;
+            }
         `;
         document.head.appendChild(style);
     }
