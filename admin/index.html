@@ -160,7 +160,22 @@
 
     <!-- Scripts do Sistema -->
     <script src="../config.js"></script>
-    <script src="js/admin.js?v=2.2"></script>
+    <script>
+    (async function carregarAdminAtualizado() {
+        let v = Date.now();
+        try {
+            const res = await fetch(`../version.json?v=${Date.now()}`);
+            if (res.ok) {
+                const info = await res.json();
+                if (info.versao) v = encodeURIComponent(info.versao);
+            }
+        } catch {}
+
+        const scr = document.createElement('script');
+        scr.src = `js/admin.js?v=${v}`;
+        document.body.appendChild(scr);
+    })();
+    </script>
 
     <script>
         if ('serviceWorker' in navigator) {
